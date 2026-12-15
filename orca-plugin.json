@@ -244,7 +244,7 @@
       {
         "key": "hideFromCapture",
         "title": "录屏和截图时隐藏",
-        "description": "尽力而为，部分录屏工具仍可能拍到。",
+        "description": "尽力而为，部分录屏工具仍可能拍到。副作用：靠屏幕捕获转画的显示器（BetterDisplay 虚拟屏、DisplayLink、Sidecar 等）上看不到 Island；遇到这种情况请关闭此项。",
         "type": "boolean",
         "default": true
       },

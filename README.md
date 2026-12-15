@@ -149,11 +149,17 @@ In Orca's plugin settings, under Island for Orca:
 | 系统通知兜底 (fallback notifications) | on | System notifications when the island cannot be shown |
 | 完成提醒的最短时长 (min. turn length) | 20 s | Shorter turns finish silently |
 | 全局快捷键 ⌃⌥⇧U (hotkey) | on | Jump to the next row that needs you |
-| 录屏和截图时隐藏 (hide from capture) | on | Best effort |
+| 录屏和截图时隐藏 (hide from capture) | on | Best effort. Turn off if the island is missing on a screen; see below |
 | 显示 Orca 的待你决定 (Orca decisions) | on | Bot questions, plugin approvals, failed automations, gates (via the `orca` CLI) |
 | 命令行工具 orca 的路径 (orcaCli) | empty | Path to the `orca` CLI; empty uses the one inside Orca.app |
 | 记录事件 (record) | off | Stores raw agent and workspace events in plugin storage, for bug reports |
 | 允许在 Island 中直接回答 (answering) | **off** | Also needs your confirmation in the island's ⚙ |
+
+### Island missing on an external screen
+
+Some screens are drawn by capturing the Mac's screen and sending the picture on: BetterDisplay virtual screens, DisplayLink docks and adapters, and Sidecar, for example. With 录屏和截图时隐藏 (hide from capture) on, the island is left out of that capture, so it doesn't show on those screens.
+
+To fix it, turn off 录屏和截图时隐藏. The island then shows on those screens again, but screenshots and screen recordings can also see it.
 
 ## Privacy
 
@@ -270,11 +276,17 @@ Windows 和 Linux 尚未测试。从代码看：
 | 系统通知兜底 | 开 | 小岛无法显示时改用系统通知 |
 | 完成提醒的最短时长（秒） | 20 | 更短的任务完成时不提醒 |
 | 全局快捷键 ⌃⌥⇧U | 开 | 跳到下一条需要你处理的事 |
-| 录屏和截图时隐藏 | 开 | 尽力而为 |
+| 录屏和截图时隐藏 | 开 | 尽力而为；某块屏幕上看不到小岛时关掉它，见下文 |
 | 显示 Orca 的待你决定 | 开 | 通过 `orca` 命令行读取 bot 问题、插件授权、失败的自动化、编排关卡 |
 | 命令行工具 orca 的路径 | 空 | 留空时使用 Orca.app 自带的 |
 | 记录事件 | 关 | 把原始的 agent 和工作区事件存入插件存储，用于报告问题 |
 | 允许在 Island 中直接回答 | **关** | 开启时还需要在小岛的 ⚙ 里确认 |
+
+#### 外接屏幕上看不到小岛
+
+有些屏幕的画面是先捕获 Mac 的屏幕、再把画面转过去显示的，例如 BetterDisplay 的虚拟屏、DisplayLink 扩展坞和转接器、随航（Sidecar）。打开「录屏和截图时隐藏」时，小岛不会出现在这种捕获里，所以这些屏幕上看不到它。
+
+解决办法：关闭「录屏和截图时隐藏」。这些屏幕上会重新显示小岛，但截图和录屏也会拍到它。
 
 ### 隐私
 
