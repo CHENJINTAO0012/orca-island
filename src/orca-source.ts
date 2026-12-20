@@ -214,7 +214,7 @@ export type SourceOutput = {
   /** Scopes that still exist (a deleted bot's scope is dropped). */
   scopes(prefix: string, alive: string[]): void
   failedRuns(entries: External[]): void
-  directory(d: { worktrees?: PsWorktree[]; bots?: Bot[]; chats?: Map<string, Chat[]> }): void
+  directory(d: { worktrees?: PsWorktree[]; bots?: Bot[]; chats?: Map<string, Chat[]>; icons?: Map<string, string> }): void
   log(line: string): void
 }
 
@@ -336,7 +336,15 @@ export class OrcaSource {
   private async refreshDirectory(): Promise<void> {
     this.lastDirectory = Date.now()
     const ps = await this.attempt('worktree ps', () => this.o.run(['worktree', 'ps']))
-    if (ps) this.o.out.directory({ worktrees: ps.worktrees ?? [], chats: this.chats })
+    // Orca's own project icons, so the island shows the same picture as the sidebar.
+    const repos = await this.attempt('repo list', () => this.o.run(['repo', 'list']))
+    const icons = new Map<string, string>()
+    for (const r of (repos?.repos ?? []) as Any[]) {
+      const ic = r.repoIcon
+      const src = ic?.type === 'image' ? ic.src : ic?.type === 'emoji' ? `emoji:${ic.emoji}` : undefined
+      if (typeof r.displayName === 'string' && typeof src === 'string') icons.set(r.displayName, src)
+    }
+    if (ps) this.o.out.directory({ worktrees: ps.worktrees ?? [], chats: this.chats, icons })
   }
 
   private async refreshRest(): Promise<void> {

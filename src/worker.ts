@@ -376,13 +376,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   disposers.push(() => peeks.clear())
   let mode: GroupMode = 'project'
   const toggled = new Map<string, boolean>()
+  const projectIcons = new Map<string, string>()
   let groupsQueued = false
   const pushGroups = () => {
     if (groupsQueued) return
     groupsQueued = true
     queueMicrotask(() => {
       groupsQueued = false
-      if (!disposed) bridge?.send({ type: 'groups', mode, groups: buildGroups(store.items(), mode, toggled) })
+      if (!disposed) bridge?.send({ type: 'groups', mode, groups: buildGroups(store.items(), mode, toggled, projectIcons) })
     })
   }
 
@@ -504,6 +505,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     },
     directory: (d) => {
       dir.update(d)
+      if (d.icons) {
+        projectIcons.clear()
+        for (const [name, icon] of d.icons) projectIcons.set(name, icon)
+        pushGroups()
+      }
       if (d.worktrees && !seeded) {
         seeded = true
         seedFromPs(d.worktrees)
@@ -680,6 +686,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       case 'clicked': {
         const action = msg.action as string
         const id = msg.id as string | undefined
+        // Opening the island re-reads Orca's directory, so a project icon or name changed in Orca shows up at once.
+        source?.trigger('directory')
         if (action === 'pick' && id) {
           // Orca lets only you answer bot items: open where it can be answered, and remind which one.
           await focusItem(id)
@@ -1223,7 +1231,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     'island.openWorkspace': async (input) => orca.host.call('workspace.open', { workspaceId: String((input as { workspaceId?: string })?.workspaceId) }),
     'island.open': async (input) => openDetail(String((input as { id?: string })?.id)),
     'island.answer': async (input) => answerFrom((input ?? {}) as Record<string, unknown>),
-    'island.groups': async (input) => buildGroups(store.items(), ((input ?? {}) as { mode?: GroupMode }).mode ?? mode, toggled),
+    'island.groups': async (input) => buildGroups(store.items(), ((input ?? {}) as { mode?: GroupMode }).mode ?? mode, toggled, projectIcons),
     'island.setMode': async (input) => {
       const m = ((input ?? {}) as { mode?: string }).mode
       if (m === 'project' || m === 'bot') await setMode(m)

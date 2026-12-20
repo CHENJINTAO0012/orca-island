@@ -67,11 +67,11 @@ struct Item: Equatable, Identifiable {
 }
 
 struct IslandSection: Equatable { var name: String?; var ids: [String] }
-struct IslandGroup: Equatable { var key: String; var name: String; var counts: [String: Int]; var collapsed: Bool; var sections: [IslandSection] }
+struct IslandGroup: Equatable { var key: String; var name: String; var counts: [String: Int]; var collapsed: Bool; var sections: [IslandSection]; var icon: String? }
 func parseGroup(_ d: [String: Any]) -> IslandGroup? {
     guard let key = d["key"] as? String, let name = d["name"] as? String else { return nil }
     let secs = ((d["sections"] as? [[String: Any]]) ?? []).map { IslandSection(name: $0["name"] as? String, ids: ($0["ids"] as? [String]) ?? []) }
-    return IslandGroup(key: key, name: name, counts: (d["counts"] as? [String: Int]) ?? [:], collapsed: (d["collapsed"] as? Bool) ?? false, sections: secs)
+    return IslandGroup(key: key, name: name, counts: (d["counts"] as? [String: Int]) ?? [:], collapsed: (d["collapsed"] as? Bool) ?? false, sections: secs, icon: d["icon"] as? String)
 }
 func countsText(_ c: [String: Int]) -> NSAttributedString {
     let out = NSMutableAttributedString()
@@ -140,7 +140,7 @@ func label(_ state: String) -> String {
 struct RowVM: Equatable { var id, state, title, sub, detail, status, jump: String; var source = ""; var isNew, unread: Bool; var height: CGFloat }
 struct CountVM: Equatable, Identifiable { var id, symbol: String; var n: Int }
 struct LineVM: Equatable, Identifiable {
-    enum Kind: Equatable { case group(String, String, Bool, [CountVM]), section(String), row(RowVM) }
+    enum Kind: Equatable { case group(String, String, Bool, [CountVM], String?, String?), section(String), row(RowVM) }
     var id: String, height: CGFloat, kind: Kind
 }
 struct DetailLayout: Equatable { var title: CGFloat = 18, question: CGFloat = 0, options: [CGFloat] = [], asks: [[CGFloat]] = [], askTitles: [CGFloat] = [], input: CGFloat = 0, note: CGFloat = 0, total: CGFloat = 90 }
@@ -172,11 +172,13 @@ final class Builder {
             if live.isEmpty { continue }
             let tally = Dictionary(grouping: live, by: { FINISHED.contains($0.state) && $0.state != "failed" ? "done" : $0.state }).mapValues { $0.count }
             let counts = [("needs_you", "!"), ("failed", "✗"), ("done", "✓"), ("working", "◌")].compactMap { k, s in (tally[k] ?? 0) > 0 ? CountVM(id: k, symbol: s, n: tally[k]!) : nil }
-            out.append(LineVM(id: "g:" + g.key, height: 24, kind: .group(g.name, g.key, g.collapsed, counts)))
+            // A project with a single worktree shows that name right after the project; several keep their own lines.
+            let inline = g.sections.count == 1 ? g.sections[0].name : nil
+            out.append(LineVM(id: "g:" + g.key, height: 24, kind: .group(g.name, g.key, g.collapsed, counts, g.icon, inline)))
             for s in g.sections {
                 let rows = s.ids.compactMap { items[$0] }
                 if g.collapsed || rows.isEmpty { continue }
-                if let n = s.name { out.append(LineVM(id: "s:\(g.key)/\(n)", height: 18, kind: .section(n))) }
+                if let n = s.name, inline == nil { out.append(LineVM(id: "s:\(g.key)/\(n)", height: 18, kind: .section(n))) }
                 out += rows.map(row)
             }
         }
@@ -455,9 +457,11 @@ struct IslandView: View {
         let accent = stateColor(m.peek?.state ?? m.top?.state ?? "working")
         // Collapsed pill rests bare (black on the notch, a hairline rim); the state colour shows on hover.
         let rest = mode == .pill
+        // On a notch the pill is fused to the screen edge; every expanded panel gets all four corners rounded.
+        let squareTop = geo.notch && (mode == .pill || mode == .hidden)
         ZStack(alignment: .top) {
-            IslandShape(width: size.width, height: size.height, radius: r, squareTop: geo.notch).fill(.black)
-            IslandShape(width: size.width, height: size.height, radius: r, squareTop: geo.notch)
+            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop).fill(.black)
+            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop)
                 .stroke(accent.opacity(hovered ? 0.9 : rest ? 0.16 : 0.9), lineWidth: hovered ? 1.5 : rest ? 0.75 : 1.5)
                 .shadow(color: accent.opacity(hovered ? 0.5 : rest && m.top?.state == "needs_you" ? 0.22 : 0), radius: hovered ? 6 : 8)
                 .brightness(hovered ? 0.12 : 0)
@@ -472,7 +476,7 @@ struct IslandView: View {
                 mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
-            .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: geo.notch))
+            .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop))
         }
         .frame(width: geo.canvasW, height: geo.maxH + 20, alignment: .top)
         .foregroundColor(.white)
@@ -623,17 +627,12 @@ struct RowView: View, Equatable {
     static func == (a: RowView, b: RowView) -> Bool { a.r == b.r && a.selected == b.selected }
     var on: Bool { hover.id == r.id }
     var body: some View {
-        HStack(spacing: 8) {
+        // Everything on the first line shares one baseline: state glyph, source glyph, title, status, actions.
+        HStack(alignment: .top, spacing: 8) {
             Group {
                 if r.state == "working" { Spinner(size: 14) }
                 else { Text(SYMBOL[r.state] ?? "•").font(.system(size: 14, weight: .bold)).foregroundColor(stateColor(r.state)) }
-            }.frame(width: 18)
-            Group {
-                if let g = ["terminal": "terminal", "bot": "person.crop.circle", "orca": "square.stack.3d.up"][r.source] {
-                    Image(systemName: g).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.55))
-                        .help(["terminal": "终端会话", "bot": "Bot", "orca": "Orca"][r.source] ?? "")
-                }
-            }.frame(width: 14)
+            }.frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {
                     if r.isNew { Text("新").font(.system(size: 9, weight: .bold)).padding(.horizontal, 4).background(Capsule().fill(Color.orange)) }
@@ -646,11 +645,11 @@ struct RowView: View, Equatable {
             HStack(spacing: 4) {
                 Text(status.first ?? r.status).font(.system(size: 11, weight: .medium)).foregroundColor(stateColor(r.state))
                 if status.count > 1 { Text(status[1]).font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.45)) }
-            }.fixedSize()
-            Text("↗").font(.system(size: 12, weight: .bold)).dim(0.8).frame(width: 22, height: 26).contentShape(Rectangle())
+            }.fixedSize().frame(height: 18, alignment: .center)
+            Text("↗").font(.system(size: 12, weight: .bold)).dim(0.8).frame(width: 22, height: 18).contentShape(Rectangle())
                 .opacity(on || selected ? 1 : 0).help(r.jump).onTapGesture { act("jump", ["id": r.id]) }
             if r.state != "working" {
-                Text("×").font(.system(size: 14)).dim(0.5).frame(width: 16, height: 26).contentShape(Rectangle()).onTapGesture { act("dismiss", ["id": r.id]) }
+                Text("×").font(.system(size: 14)).dim(0.5).frame(width: 16, height: 18).contentShape(Rectangle()).onTapGesture { act("dismiss", ["id": r.id]) }
                     .help(r.state == "needs_you" ? "隐藏 30 分钟" : "移除")
             }
         }
@@ -743,13 +742,26 @@ struct ListView: View, Equatable {
         switch l.kind {
         case .row(let r): RowView(r: r, selected: selectedId == r.id, hover: hover, act: act).equatable()
             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: 24))))
-        case .section(let n): Text(n).font(.system(size: 11, weight: .medium)).dim(0.72).lineLimit(1).padding(.leading, 50).frame(height: l.height, alignment: .center).transition(.opacity)
-        case .group(let name, let key, let collapsed, let counts):
+        case .section(let n): Text(n).font(.system(size: 11.5, weight: .medium)).dim(0.78).lineLimit(1).padding(.leading, 34).frame(height: l.height, alignment: .center).transition(.opacity)
+        case .group(let name, let key, let collapsed, let counts, let icon, let branch):
             HStack {
                 Text(collapsed ? "▸" : "▾").font(.system(size: 10)).dim(0.8)
-                Image(systemName: groupMode == "bot" ? "person.crop.circle.fill" : "folder.fill")
-                    .font(.system(size: 10, weight: .semibold)).foregroundColor(projectColor(name))
-                Text(name).font(.system(size: 11.5, weight: .bold)).foregroundColor(projectColor(name)).lineLimit(1)
+                // Orca's own project icon when it has one; the folder glyph only as a fallback.
+                Group {
+                    if let s = icon, s.hasPrefix("emoji:") {
+                        Text(String(s.dropFirst(6))).font(.system(size: 12))
+                    } else if let s = icon, let u = URL(string: s) {
+                        AsyncImage(url: u) { phase in
+                            if let img = phase.image { img.resizable().scaledToFill() }
+                            else { Image(systemName: "folder.fill").font(.system(size: 12, weight: .semibold)).foregroundColor(projectColor(name)) }
+                        }
+                    } else {
+                        Image(systemName: groupMode == "bot" ? "person.crop.circle.fill" : "folder.fill")
+                            .font(.system(size: 12, weight: .semibold)).foregroundColor(projectColor(name))
+                    }
+                }.frame(width: 13, height: 13).clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                Text(name).font(.system(size: 13, weight: .bold)).foregroundColor(projectColor(name)).lineLimit(1)
+                if let b = branch { Text(b).font(.system(size: 11.5, weight: .medium)).dim(0.78).lineLimit(1) }
                 Spacer()
                 ForEach(counts) { c in
                     HStack(spacing: 2) {
@@ -1545,7 +1557,7 @@ final class Island: NSObject, NSMenuDelegate {
         case "debug_state":
             emit(["type": "state", "mode": "\(model.mode)", "content": "\(model.contentMode)", "peek": model.peek?.id ?? "", "detail": model.detail.id, "status": model.status, "selected": model.selected, "awayBadge": model.awayBadge, "sumTitle": model.sumTitle, "sumLines": model.sumLines, "locked": sessionLocked(), "peekText": model.peekText, "sharing": screens.first.map { $0.panel.sharingType == .none ? "none" : "readOnly" } ?? "", "hover": model.hoverScreen,
                   "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "top": model.top?.id ?? "", "topState": model.top?.state ?? "", "topCount": model.top.map { pillCount(model, $0) } ?? 0, "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
-                  "lines": model.lines.map { l -> String in switch l.kind { case .row(let r): return "r:" + r.id; case .section(let n): return "s:" + n; case .group(let n, _, _, let c): return "g:" + n + "|" + c.map { "\($0.symbol)\($0.n)" }.joined() } }, "hotkey": hotKeys[1] != nil, "navKeys": hotKeys.keys.filter { $0 > 1 }.count, "statusItem": statusItem != nil,
+                  "lines": model.lines.map { l -> String in switch l.kind { case .row(let r): return "r:" + r.id; case .section(let n): return "s:" + n; case .group(let n, _, _, let c, _, _): return "g:" + n + "|" + c.map { "\($0.symbol)\($0.n)" }.joined() } }, "hotkey": hotKeys[1] != nil, "navKeys": hotKeys.keys.filter { $0 > 1 }.count, "statusItem": statusItem != nil,
                   "panels": screens.map { ["notch": $0.geo.notch, "barH": $0.geo.barH, "visible": $0.panel.isVisible, "key": $0.panel.isKeyWindow, "canKey": $0.panel.canBecomeKey, "clickThrough": $0.panel.ignoresMouseEvents,
                                            "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "screen": $0.screen.localizedName] }])
         case "record": // demo frames: the island's own view, never the screen
