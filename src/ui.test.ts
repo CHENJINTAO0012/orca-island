@@ -737,6 +737,32 @@ test('real helper: direct jump setting jumps on row click instead of opening the
   b.stop()
 })
 
+test('real helper: renaming a row sends the new name and leaves edit mode', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-rename.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  b.send({ type: 'upsert', item: { id: 'a', title: 'old name', state: 'working' } })
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
+  await tick(400)
+  const state = async () => {
+    const n = msgs.filter((m) => m.type === 'state').length
+    b.send({ type: 'debug_state' })
+    for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
+    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { editing: string }
+  }
+  b.send({ type: 'debug_act', action: 'rename_start', data: { id: 'a', name: 'old name' } })
+  await tick(100)
+  assert.equal((await state()).editing, 'a')
+  b.send({ type: 'debug_act', action: 'rename_end', data: { id: 'a', name: ' new name ' } })
+  await tick(100)
+  assert.equal((await state()).editing, '')
+  const click = msgs.filter((m) => m.type === 'clicked').at(-1) as unknown as { action: string; id: string; name: string }
+  assert.deepEqual([click.action, click.id, click.name], ['rename', 'a', 'new name'])
+  b.stop()
+})
+
 test('real helper: clicking the summary opens the list at the first new row', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
   const msgs: HelperMsg[] = []
   const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-sum.lock` }, config: () => ({ hotkey: false, debugAwayNow: true }), log: () => {}, onMessage: (m) => msgs.push(m) })

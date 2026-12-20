@@ -550,6 +550,27 @@ export default function activate(orca: OrcaWorkerApi): void {
     store.presence = { ...store.presence, ...p }
   }
 
+  // ---- rename: Orca's own terminal tab title, which is the name the island shows ------------------
+  const renameItem = async (id: string, name: string): Promise<void> => {
+    const it = store.get(id)
+    const title = name.trim().slice(0, 80)
+    if (!it || !title) return
+    const cli = settings.orcaCli || process.env.ORCA_CLI_COMMAND || DEFAULT_CLI
+    const run = testDeps.run ?? cliRunner(cli, process.env.ORCA_USER_DATA_PATH)
+    try {
+      // Rows seeded from `worktree ps` have no terminal handle yet: look it up by tab and pane.
+      const [tabId, leafId] = it.paneKey.split(':')
+      const list = it.terminalId ? undefined : await run(['terminal', 'list'])
+      const handle = it.terminalId ?? (list?.terminals ?? []).find((t: { tabId?: string; leafId?: string }) => t.tabId === tabId && t.leafId === leafId)?.handle
+      if (!handle) return orca.log(`rename ${id}: no terminal for this row`)
+      await run(['terminal', 'rename', '--terminal', handle, '--title', title])
+      store.enrich(id, { title, name: title })
+      void source?.request('full')
+    } catch (e) {
+      orca.log(`rename ${id}: ${String(e)}`)
+    }
+  }
+
   // ---- focus / jump ----------------------------------------------------------------------------
   const focusItem = async (id: string): Promise<unknown> => {
     const it = store.get(id)
@@ -696,6 +717,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           peeks.skip()
           await focusItem(id)
         } else if (action === 'open' && id) await openDetail(id)
+        else if (action === 'rename' && id && typeof msg.name === 'string') await renameItem(id, msg.name)
         else if (action === 'answer') await answerFrom(msg as Record<string, unknown>)
         else if ((action === 'mark_read' || action === 'dismiss') && id) {
           const r = store.dismiss(id)

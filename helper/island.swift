@@ -241,6 +241,8 @@ final class Model: ObservableObject {
     @Published var status = ""
     @Published var sending = false
     @Published var draft = ""
+    /// The row whose title is being renamed in place (nil: none).
+    @Published var editingId: String?
     @Published var selected = 0
     @Published var now = Date()
     @Published var bump = false
@@ -472,7 +474,7 @@ struct IslandView: View {
                 case .peek: peekView.frame(width: geo.size(.peek, m).width).transition(fade)
                 default: EmptyView()
                 }
-                mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, act: act).equatable() }
+                mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, editingId: m.editingId, draft: $m.draft, act: act).equatable() }
                 mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
@@ -621,31 +623,45 @@ struct IslandView: View {
 // MARK: - Open views (equatable: a mode or pill change does not touch them)
 
 struct RowView: View, Equatable {
-    let r: RowVM, selected: Bool
+    let r: RowVM, selected: Bool, editing: Bool
     @ObservedObject var hover: RowHover
+    @Binding var draft: String
     let act: (String, [String: Any]) -> Void
-    static func == (a: RowView, b: RowView) -> Bool { a.r == b.r && a.selected == b.selected }
+    static func == (a: RowView, b: RowView) -> Bool { a.r == b.r && a.selected == b.selected && a.editing == b.editing }
     var on: Bool { hover.id == r.id }
-    var body: some View {
-        // Everything on the first line shares one baseline: state glyph, source glyph, title, status, actions.
-        HStack(alignment: .top, spacing: 8) {
-            Group {
-                if r.state == "working" { Spinner(size: 14) }
-                else { Text(SYMBOL[r.state] ?? "•").font(.system(size: 14, weight: .bold)).foregroundColor(stateColor(r.state)) }
-            }.frame(width: 18, height: 18)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 5) {
-                    if r.isNew { Text("新").font(.system(size: 9, weight: .bold)).padding(.horizontal, 4).background(Capsule().fill(Color.orange)) }
+    /// State label and its age, at the title's size so the two share one baseline.
+    private var statusLine: some View {
+        let parts = r.status.split(separator: " ", maxSplits: 1).map(String.init)
+        return HStack(spacing: 4) {
+            Text(parts.first ?? r.status).font(.system(size: 12, weight: .medium)).foregroundColor(stateColor(r.state))
+            if parts.count > 1 { Text(parts[1]).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.45)) }
+        }.fixedSize().frame(height: 18, alignment: .center)
+    }
+    private var glyph: some View {
+        Group {
+            if r.state == "working" { Spinner(size: 14) }
+            else { Text(SYMBOL[r.state] ?? "•").font(.system(size: 14, weight: .bold)).foregroundColor(stateColor(r.state)) }
+        }.frame(width: 18, height: 18)
+    }
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                if r.isNew { Text("新").font(.system(size: 9, weight: .bold)).padding(.horizontal, 4).background(Capsule().fill(Color.orange)) }
+                if editing {
+                    TextField("", text: $draft).textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
+                        .onSubmit { act("rename_end", ["id": r.id, "name": draft]) }
+                } else {
                     Text(r.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-                }.frame(height: 18)
-                if !r.sub.isEmpty { Text(r.sub).font(.system(size: 11)).dim().lineLimit(1).frame(height: 16) }
-                if !r.detail.isEmpty { Text(r.detail).font(.system(size: 11)).dim(0.9).lineLimit(1).frame(height: 16) }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            let status = r.status.split(separator: " ", maxSplits: 1).map(String.init)
-            HStack(spacing: 4) {
-                Text(status.first ?? r.status).font(.system(size: 11, weight: .medium)).foregroundColor(stateColor(r.state))
-                if status.count > 1 { Text(status[1]).font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.45)) }
-            }.fixedSize().frame(height: 18, alignment: .center)
+                }
+            }.frame(height: 18)
+            if !r.sub.isEmpty { Text(r.sub).font(.system(size: 11)).dim().lineLimit(1).frame(height: 16) }
+            if !r.detail.isEmpty { Text(r.detail).font(.system(size: 11)).dim(0.9).lineLimit(1).frame(height: 16) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private var actions: some View {
+        HStack(spacing: 0) {
+            Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.8)).frame(width: 20, height: 18).contentShape(Rectangle())
+                .opacity(on || selected ? 1 : 0).help("重命名").onTapGesture { act("rename_start", ["id": r.id, "name": r.title]) }
             Text("↗").font(.system(size: 12, weight: .bold)).dim(0.8).frame(width: 22, height: 18).contentShape(Rectangle())
                 .opacity(on || selected ? 1 : 0).help(r.jump).onTapGesture { act("jump", ["id": r.id]) }
             if r.state != "working" {
@@ -653,11 +669,20 @@ struct RowView: View, Equatable {
                     .help(r.state == "needs_you" ? "隐藏 30 分钟" : "移除")
             }
         }
+    }
+    var body: some View {
+        // Everything on the first line shares one baseline: state glyph, title, status, actions.
+        HStack(alignment: .top, spacing: 8) {
+            glyph
+            titleBlock
+            statusLine
+            actions
+        }
         .padding(.horizontal, 8).frame(height: r.height - 4)
         .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity((r.unread ? 0.11 : 0.05) + (on ? 0.07 : 0))))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(selected ? 0.45 : 0), lineWidth: 1))
         .animation(Motion.ease(0.12), value: on)
-        .contentShape(Rectangle()).onTapGesture { act("open", ["id": r.id]) }
+        .contentShape(Rectangle()).onTapGesture { if !editing { act("open", ["id": r.id]) } }
         .onHover { inside in if inside { hover.id = r.id } else if hover.id == r.id { hover.id = nil } }
         .frame(height: r.height, alignment: .top)
     }
@@ -685,8 +710,10 @@ struct ListView: View, Equatable {
     let lines: [LineVM], groupMode: String, selectedId: String?, viewport: CGFloat
     let finished: Int, toast: String, toastUndo: Bool, powerMenu: Bool
     let hover: RowHover
+    let editingId: String?
+    @Binding var draft: String
     let act: (String, [String: Any]) -> Void
-    static func == (a: ListView, b: ListView) -> Bool { a.lines == b.lines && a.groupMode == b.groupMode && a.selectedId == b.selectedId && a.viewport == b.viewport && a.finished == b.finished && a.toast == b.toast && a.toastUndo == b.toastUndo && a.powerMenu == b.powerMenu }
+    static func == (a: ListView, b: ListView) -> Bool { a.lines == b.lines && a.groupMode == b.groupMode && a.selectedId == b.selectedId && a.viewport == b.viewport && a.finished == b.finished && a.toast == b.toast && a.toastUndo == b.toastUndo && a.powerMenu == b.powerMenu && a.editingId == b.editingId }
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -740,7 +767,7 @@ struct ListView: View, Equatable {
     }
     @ViewBuilder func line(_ l: LineVM) -> some View {
         switch l.kind {
-        case .row(let r): RowView(r: r, selected: selectedId == r.id, hover: hover, act: act).equatable()
+        case .row(let r): RowView(r: r, selected: selectedId == r.id, editing: editingId == r.id, hover: hover, draft: $draft, act: act).equatable()
             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: 24))))
         case .section(let n): Text(n).font(.system(size: 11.5, weight: .medium)).dim(0.78).lineLimit(1).padding(.leading, 34).frame(height: l.height, alignment: .center).transition(.opacity)
         case .group(let name, let key, let collapsed, let counts, let icon, let branch):
@@ -749,17 +776,17 @@ struct ListView: View, Equatable {
                 // Orca's own project icon when it has one; the folder glyph only as a fallback.
                 Group {
                     if let s = icon, s.hasPrefix("emoji:") {
-                        Text(String(s.dropFirst(6))).font(.system(size: 12))
+                        Text(String(s.dropFirst(6))).font(.system(size: 13))
                     } else if let s = icon, let u = URL(string: s) {
                         AsyncImage(url: u) { phase in
-                            if let img = phase.image { img.resizable().scaledToFill() }
+                            if let img = phase.image { img.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous)) }
                             else { Image(systemName: "folder.fill").font(.system(size: 12, weight: .semibold)).foregroundColor(projectColor(name)) }
                         }
                     } else {
                         Image(systemName: groupMode == "bot" ? "person.crop.circle.fill" : "folder.fill")
                             .font(.system(size: 12, weight: .semibold)).foregroundColor(projectColor(name))
                     }
-                }.frame(width: 13, height: 13).clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                }.frame(width: 16, height: 16)
                 Text(name).font(.system(size: 13, weight: .bold)).foregroundColor(projectColor(name)).lineLimit(1)
                 if let b = branch { Text(b).font(.system(size: 11.5, weight: .medium)).dim(0.78).lineLimit(1) }
                 Spacer()
@@ -1285,6 +1312,12 @@ final class Island: NSObject, NSMenuDelegate {
         case "toggle_capture": emit(["type": "setting", "key": "hideFromCapture", "value": !model.hideFromCapture])
         case "toggle_direct": emit(["type": "setting", "key": "directJump", "value": !model.directJump])
         case "cancel_answer": withAnimation(Motion.expand) { model.confirmAnswer = false }
+        case "rename_start":
+            model.editingId = d["id"] as? String; model.draft = (d["name"] as? String) ?? ""; allowKey()
+        case "rename_end":
+            let name = ((d["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            model.editingId = nil; releaseKey()
+            if let id = d["id"] as? String, !name.isEmpty { emit(["type": "clicked", "action": "rename", "id": id, "name": name]) }
         case "open":
             guard let id = d["id"] as? String, let it = model.items[id] else { return }
             if model.directJump {
@@ -1341,7 +1374,11 @@ final class Island: NSObject, NSMenuDelegate {
         if let x = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in self?.clickedOutside() }) { monitors.append(x) }
         if let x = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
             // While composing (Chinese input), Esc belongs to the input method.
-            if e.keyCode == UInt16(kVK_Escape), (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true { self?.back(); return nil }
+            if e.keyCode == UInt16(kVK_Escape), (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true {
+                // Esc while renaming gives up the rename; otherwise it goes back.
+                if let s = self, s.model.editingId != nil { s.model.editingId = nil; s.releaseKey() } else { self?.back() }
+                return nil
+            }
             return e
         }) { monitors.append(x) }
     }
@@ -1556,7 +1593,7 @@ final class Island: NSObject, NSMenuDelegate {
         case "debug_key": key(UInt32((m["key"] as? Int) ?? 0))
         case "debug_state":
             emit(["type": "state", "mode": "\(model.mode)", "content": "\(model.contentMode)", "peek": model.peek?.id ?? "", "detail": model.detail.id, "status": model.status, "selected": model.selected, "awayBadge": model.awayBadge, "sumTitle": model.sumTitle, "sumLines": model.sumLines, "locked": sessionLocked(), "peekText": model.peekText, "sharing": screens.first.map { $0.panel.sharingType == .none ? "none" : "readOnly" } ?? "", "hover": model.hoverScreen,
-                  "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "top": model.top?.id ?? "", "topState": model.top?.state ?? "", "topCount": model.top.map { pillCount(model, $0) } ?? 0, "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
+                  "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "top": model.top?.id ?? "", "topState": model.top?.state ?? "", "topCount": model.top.map { pillCount(model, $0) } ?? 0, "editing": model.editingId ?? "", "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
                   "lines": model.lines.map { l -> String in switch l.kind { case .row(let r): return "r:" + r.id; case .section(let n): return "s:" + n; case .group(let n, _, _, let c, _, _): return "g:" + n + "|" + c.map { "\($0.symbol)\($0.n)" }.joined() } }, "hotkey": hotKeys[1] != nil, "navKeys": hotKeys.keys.filter { $0 > 1 }.count, "statusItem": statusItem != nil,
                   "panels": screens.map { ["notch": $0.geo.notch, "barH": $0.geo.barH, "visible": $0.panel.isVisible, "key": $0.panel.isKeyWindow, "canKey": $0.panel.canBecomeKey, "clickThrough": $0.panel.ignoresMouseEvents,
                                            "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "screen": $0.screen.localizedName] }])

@@ -131,6 +131,35 @@ test('source seeding picks up a working terminal agent without mainAgent', async
   }
 })
 
+test("rename: the island renames Orca's terminal tab and the row follows", async () => {
+  const prev = main.testDeps.run
+  const calls: string[] = []
+  main.testDeps.run = (async (a: string[]) => {
+    const c = a.join(' ')
+    calls.push(c)
+    if (c === 'terminal list') return { terminals: [{ handle: 'term_x', tabId: 'tab-1', leafId: 'pane-1' }] }
+    if (c === 'terminal rename') return { rename: { handle: 'term_x' } }
+    if (c === 'worktree ps') return { worktrees: [] }
+    if (c === 'bot list') return { bots: [] }
+    return { plugins: [], runs: [] }
+  }) as never
+  const host = mockHost({ settings: { helper: 'off' }, results })
+  const w = await mountWorker(main, { host })
+  try {
+    await w.emit('agent.status.changed', ev('working', { terminalId: undefined }))
+    await tick(100)
+    const items = (await w.request('island.items' as never)) as { items: { id: string; title: string }[] }
+    const id = items.items[0].id
+    await w.request('island.helperMsg' as never, { type: 'clicked', action: 'rename', id, name: '  新名字  ' } as never)
+    await waitFor(() => calls.includes('terminal rename --terminal term_x --title 新名字'))
+    const after = (await w.request('island.items' as never)) as { items: { id: string; title: string }[] }
+    assert.equal(after.items[0].title, '新名字')
+  } finally {
+    await w.deactivate()
+    main.testDeps.run = prev
+  }
+})
+
 test('recorder (opt-in) records and dumps', async () => {
   const host = mockHost({ settings: { helper: 'off', record: true }, results })
   const worker = await mountWorker(main, { host })
