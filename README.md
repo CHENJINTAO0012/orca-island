@@ -4,7 +4,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 社区插件，不是 Orca 团队制作，也未经其认可。界面目前只有中文；封面图与语言无关。
 
-> **本项目基于 [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island)（MIT）改造。** 插件 ID 和原有功能全部保留，在此基础上重做了外观、加了列表内重命名和「点击条目直接跳转」开关，并修了几处同步问题。改动清单见[本分支改了什么](#本分支改了什么)，用法见[操作说明](#操作说明)。
+> **本项目基于 [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island)（MIT）改造。** 插件 ID 和原有功能全部保留，在此基础上重做了外观、加了在设置面板里重命名会话和「点击条目直接跳转」开关，并修了几处同步问题。改动清单见[本分支改了什么](#本分支改了什么)，用法见[操作说明](#操作说明)。
 
 [English](#english)
 
@@ -77,7 +77,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 | 行右侧 × | 已结束的行：移除；等你的行：隐藏 30 分钟；几秒内可以「撤销」 |
 | 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
 | 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
-| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转、「重命名当前会话」 |
+| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转；下面列出全部会话，点一条就能改名 |
 | 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
 
 ![行右侧的操作：↗ 跳到 Orca](docs/screenshots/row-actions.png)
@@ -92,7 +92,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 胶囊中间空着的那一段是刘海。右图是鼠标放在小岛上时的描边，静止时描边细到几乎看不见。
 
-相对上游（`0f4bf02`）一共改了 12 个文件、+762 / −235 行，其中小岛本体 `helper/island.swift` 改了 354 行。下面是完整清单。
+相对上游（`0f4bf02`）一共改了 14 个文件、约 +930 / −240 行，其中小岛本体 `helper/island.swift` 约 340 行。下面是完整清单。
 
 **收起状态**
 
@@ -114,12 +114,12 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 - **项目图标用 Orca 自己的。** 直接读 Orca 里设置的图标（图片和 emoji 都支持），没有图标时才回退成文件夹；emoji 不再被裁切。
 - **分支名跟在项目名后面。** 一个项目只有一个工作区时，分支名和项目名同一行；多个工作区时仍然各占一行小标题。小标题的字号、亮度和缩进都调大了（10.5pt / 50% → 11.5pt / 78%）。
 - **去掉了重复的终端小图标。** 来源已经写在副标题里。
-- **一行里的东西对齐到同一条基线。** 状态图标、标题、右侧状态和操作按钮都按第一行顶部对齐；右侧状态拆成「状态（状态色）+ 时长（暗色等宽）」，字号统一到 12pt。
+- **一行里的东西对齐到同一条基线。** 状态图标、标题、右侧状态和操作按钮都按第一行顶部对齐；右侧状态拆成「状态（状态色）+ 时长（暗色等宽）」，字号统一到 12pt；状态和时长用固定列宽，每一行的状态、时长都从同一列开始，行内的转圈缩到 11pt。
 - **展开的面板四角都是圆角。** 只有贴在屏幕边缘的收起胶囊保持平顶。
 
 **新功能**
 
-- **列表里重命名会话。** 选中一行，打开 ⚙ 设置面板点「重命名当前会话」，标题变成输入框，回车保存，Esc 取消。改的是 Orca 自己的终端标签页标题，所以 Orca 的标签页、侧栏和历史里的名字一起变。
+- **列表里重命名会话。** 打开 ⚙ 设置面板，所有会话都列在「重命名会话」下面，点哪条就改哪条的标题，回车保存，Esc 取消，关掉小岛也会取消。改的是 Orca 自己的终端标签页标题，所以 Orca 的标签页、侧栏和历史里的名字一起变。
 - **「点击条目直接跳转」开关（默认开）。** 开：点一行直接跳到 Orca；关：先打开详情，再点「去 Orca」。小岛 ⚙ 和 Orca 的插件设置里都能改。
 - **打开小岛时重新读取 Orca 的项目列表。** 在 Orca 里改了项目图标、项目名或工作区，下次打开小岛就是新的。
 
@@ -127,13 +127,14 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 - **已经在跑的终端 agent 会被漏掉。** 原来没有 `mainAgent` 的终端会话不会同步进小岛，会出现「明明 3 个在跑，只显示 2 个」。
 - **已读的完成项会压过运行中的项。** 原来胶囊可能显示「0」加一段不相干的时长；现在排序和计数都只把进行中的和未读的完成项排在前面。
+- **重命名到一半关掉小岛，那一行下次打开会变成空白输入框。** 现在关闭、返回或打开详情时都会结束重命名。
 - **emoji 项目图标永远不更新。** 原来只认图片图标。
 - **在 Orca 里改了项目图标，小岛不变。** 现在打开小岛即刷新。
 
 **测试和文档**
 
-- 自动化测试从 173 条加到 175 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、列表内重命名、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致。
-- README 改成中文在前、英文在后，截图全部换成新界面；版本号 1.0.4。
+- 自动化测试从 173 条加到 176 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致。
+- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.4。
 
 ## 安装
 
@@ -229,7 +230,7 @@ Windows 和 Linux 尚未测试。从代码看：
 
 Community plugin, not made or endorsed by the Orca team.
 
-> **A fork of [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island) (MIT).** Same plugin id and feature set, with a tighter and quieter island, in-list renaming, a direct-jump switch and a few sync fixes. See [What this fork changes](#what-this-fork-changes); the full how-to with pictures is in [中文说明](#readme).
+> **A fork of [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island) (MIT).** Same plugin id and feature set, with a tighter and quieter island, renaming sessions from the settings panel, a direct-jump switch and a few sync fixes. See [What this fork changes](#what-this-fork-changes); the full how-to with pictures is in [中文说明](#readme).
 
 [中文说明](#readme)
 
@@ -269,7 +270,7 @@ Each row leads with its state (a spinning arc while running), then the title and
 #### Open a row, or jump straight there
 
 - **Click a row** to jump straight to it in Orca (the 点击条目直接跳转 setting, on by default). Turn that setting off to open the row in the island first and see the question, its options and where it comes from.
-- **Rename a session in place:** select a row, open the ⚙ settings panel and click "重命名当前会话", type, press Return (Esc cancels). It renames the tab in Orca itself.
+- **Rename a session in place:** open the ⚙ settings panel; every session is listed under "重命名会话". Click one to edit its title, press Return to save, Esc cancels. It renames the tab in Orca itself.
 - **Jump to it in Orca:**
   - click **↗** on the row, the button in the opened row, or a peek;
   - or press **⌃⌥⇧U** anywhere for the next row that needs you.
@@ -337,7 +338,7 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 
 The black gap in the middle of the pill is the notch. The picture on the right shows the outline while the pointer is on the island; at rest the outline is a hairline you can barely see.
 
-Against upstream (`0f4bf02`) this fork changes 12 files, +762 / −235 lines; 354 of them are in the island itself (`helper/island.swift`). Full list below.
+Against upstream (`0f4bf02`) this fork changes 14 files, about +930 / −240 lines; roughly 340 of them are in the island itself (`helper/island.swift`). Full list below.
 
 **Collapsed pill**
 
@@ -359,12 +360,12 @@ Against upstream (`0f4bf02`) this fork changes 12 files, +762 / −235 lines; 35
 - **Orca's own project icons.** The icon set in Orca is used (image or emoji, emoji no longer clipped); the folder glyph is only a fallback.
 - **Branch name after the project name.** With one worktree the branch sits on the project line; several worktrees keep their own sub-heading, now larger, brighter and further indented (10.5 pt / 50 % → 11.5 pt / 78 %).
 - **The redundant terminal glyph is gone**; the source is already in the subtitle.
-- **One baseline per row.** Glyph, title, status and actions align to the first line; status is split into a state label in the state colour plus a dim monospaced age, both at 12 pt.
+- **One baseline per row.** Glyph, title, status and actions align to the first line; status is split into a state label in the state colour plus a dim monospaced age, both at 12 pt, in fixed columns so every row's label and age start at the same x; the row spinner is 11 pt.
 - **Expanded panels have four rounded corners**; only the collapsed pill, fused to the screen edge, keeps a flat top.
 
 **New**
 
-- **Rename a session from the list.** The ⚙ panel's "重命名当前会话" button turns the selected title into a field; Enter saves, Esc cancels. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
+- **Rename a session from the list.** The ⚙ panel lists every session under "重命名会话"; click one to turn its title into a field, Enter saves, Esc cancels, and so does closing the island. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
 - **"点击条目直接跳转" switch (on by default).** On: a click jumps straight to Orca. Off: the detail opens first, then "去 Orca". Available in the island's ⚙ panel and in Orca's plugin settings.
 - **Opening the island re-reads Orca's projects**, so an icon, name or worktree changed in Orca shows up at once.
 
@@ -372,13 +373,14 @@ Against upstream (`0f4bf02`) this fork changes 12 files, +762 / −235 lines; 35
 
 - **Terminal agents that were already running were missed** (no `mainAgent`), which showed "2 running" while 3 were running.
 - **A read "done" row outranked running rows**, so the pill could show "0" with an unrelated age; ranking and counting now put active and unread rows first.
+- **Closing the island mid-rename left that row as an empty field** next time; closing, going back or opening a detail now ends the rename.
 - **Emoji project icons never updated** (only image icons were read).
 - **A project icon changed in Orca did not refresh** until the island reopened.
 
 **Tests and docs**
 
-- Automated tests grew from 173 to 175: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, in-list rename, a working indicator that really rotates, and equal optical size of ⏻ and ⚙.
-- README is Chinese first with English after it, all screenshots are of the new UI; version 1.0.4.
+- Automated tests grew from 173 to 176: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, and equal optical size of ⏻ and ⚙.
+- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.4.
 
 ![The list](docs/screenshots/list.png)
 
