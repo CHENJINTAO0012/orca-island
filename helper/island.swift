@@ -323,14 +323,15 @@ struct Geo: Equatable {
     static let openW: CGFloat = 440
     /// The widest the pill gets: a jump hint naming one item and the steps to it.
     static let hintW: CGFloat = 600
+    /// Collapsed pill on a normal screen: hugs its content between these.
+    static let pillMinW: CGFloat = 120, pillMaxW: CGFloat = 300
     var openWidth: CGFloat { max(Geo.openW, notchW + 220) }
     /// List height without the screen cap applied to the bar and chrome.
     func listHeight(_ model: Model) -> CGFloat { min(maxH, max(barH + 108, barH + 68 + model.listH)) }
     func size(_ m: Mode, _ model: Model) -> CGSize {
         switch m {
         case .hidden: return CGSize(width: notch ? notchW : 80, height: 0)
-        // A jump hint ("请在右侧「聊天」里切到「…」") takes the whole pill, wide enough to read in full.
-        case .pill: return CGSize(width: (notch ? notchW + 220 : 320) + (model.hint.isEmpty ? 0 : hintExtra(model.hint)), height: barH)
+        case .pill: return CGSize(width: pillWidth(model), height: barH)
         case .peek:
             let extra = model.peek == nil && !model.sumTitle.isEmpty ? CGFloat(max(0, model.sumLines.count + 1 - 2)) * 16 + 8 : 0
             return CGSize(width: max(model.sumTitle.isEmpty ? 400 : 460, notchW + 220), height: (notch ? barH : 4) + 58 + extra)
@@ -344,12 +345,42 @@ struct Geo: Equatable {
         // Up to 600 pt (the hint names an item and the steps to it); longer ones scale down slightly.
         return max(0, min(w + 60 - (notch ? 220 : 320), max(Geo.hintW, notchW + 220) - (notch ? notchW + 220 : 320)))
     }
+    /// Width on the same font the pill draws with; monospaced digits for counts and clocks.
+    func textWidth(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, mono: Bool = false) -> CGFloat {
+        let f = mono ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
+        return ceil((s as NSString).size(withAttributes: [.font: f]).width)
+    }
+    /// Collapsed pill: hugs its content. On a notch screen it is just two slim wings beside the notch,
+    /// left for the icon and count, right for the age. A jump hint still takes the wide pill.
+    func pillWidth(_ model: Model) -> CGFloat {
+        if !model.hint.isEmpty { return (notch ? notchW + 220 : 320) + hintExtra(model.hint) }
+        guard let t = model.top else { return notch ? notchW + 92 : Geo.pillMinW }
+        let n = model.items.values.filter { $0.state == t.state && (t.state != "done" || $0.unread) }.count
+        let working = model.items.values.filter { $0.state == "working" }.count
+        let left = 14 + 5 + textWidth("\(n)", 12, .bold, mono: true)
+        let age = t.state == "working" ? ago(t.startedAt) : t.state == "needs_you" ? "等待 \(ago(t.stateSince))" : ago(t.stateSince)
+        var right = textWidth(age, 11, .medium, mono: true)
+        if working > 0 && t.state != "working" { right += 5 + 9 + 3 + textWidth("\(working)", 11, .medium, mono: true) }
+        if !model.awayBadge.isEmpty { right += 5 + textWidth(model.awayBadge, 9, .bold) + 10 }
+        if notch {
+            let wing = ceil(max(46, max(left, right) + 16))
+            return notchW + wing * 2
+        }
+        let hasGroup = !t.group.isEmpty && !t.title.hasPrefix(t.group)
+        let group = hasGroup ? 5 + textWidth(t.group, 10, .regular) : 0
+        let title = min(textWidth(t.title, 12, .semibold), 170)
+        return min(Geo.pillMaxW, max(Geo.pillMinW, ceil(24 + left + 21 + title + group + right)))
+    }
     func radius(_ m: Mode) -> CGFloat { m == .pill || m == .hidden ? (notch ? 12 : barH / 2) : 22 }
 }
 
 // MARK: - Views
 
 func stateColor(_ s: String) -> Color { Color(nsColor: tint(s)) }
+/// SF Symbol for a state in the pill and peek; the list rows keep the text marks in SYMBOL.
+func stateSymbol(_ s: String) -> String {
+    ["needs_you": "exclamationmark.circle.fill", "failed": "xmark.circle.fill", "done": "checkmark.circle.fill", "interrupted": "minus.circle.fill"][s] ?? "circle.dotted"
+}
 extension Text { func dim(_ o: Double = 0.6) -> Text { foregroundColor(.white.opacity(o)) } }
 
 struct IslandView: View {
@@ -369,11 +400,14 @@ struct IslandView: View {
         let base = geo.size(mode, m)
         let size = CGSize(width: base.width + (grow ? 6 : 0), height: base.height + (grow ? 2 : 0))
         let r = geo.radius(mode) + (grow && mode == .pill ? 1 : 0)
+        let accent = stateColor(m.peek?.state ?? m.top?.state ?? "working")
+        // Collapsed pill rests bare (black on the notch, a hairline rim); the state colour shows on hover.
+        let rest = mode == .pill
         ZStack(alignment: .top) {
             IslandShape(width: size.width, height: size.height, radius: r, squareTop: geo.notch).fill(.black)
             IslandShape(width: size.width, height: size.height, radius: r, squareTop: geo.notch)
-                .stroke(stateColor(m.peek?.state ?? m.top?.state ?? "working").opacity(hovered ? 1 : 0.9), lineWidth: hovered ? 2 : 1.5)
-                .shadow(color: stateColor(m.peek?.state ?? m.top?.state ?? "working").opacity(hovered ? 0.55 : 0), radius: hovered ? 6 : 0)
+                .stroke(accent.opacity(hovered ? 0.9 : rest ? 0.16 : 0.9), lineWidth: hovered ? 1.5 : rest ? 0.75 : 1.5)
+                .shadow(color: accent.opacity(hovered ? 0.5 : rest && m.top?.state == "needs_you" ? 0.22 : 0), radius: hovered ? 6 : 8)
                 .brightness(hovered ? 0.12 : 0)
                 .opacity(mode == .hidden ? 0 : 1)
             ZStack(alignment: .top) {
@@ -414,39 +448,78 @@ struct IslandView: View {
     }
 
     func icon(_ s: String, _ id: String, size: CGFloat) -> some View {
-        Text(SYMBOL[s] ?? "•").font(.system(size: size, weight: .bold)).foregroundColor(stateColor(s))
+        Image(systemName: stateSymbol(s)).font(.system(size: size, weight: .semibold)).foregroundColor(stateColor(s))
+            .frame(width: ceil(size * 1.15), height: ceil(size * 1.15))
             .matchedGeometryEffect(id: "icon-\(id)", in: ns, properties: .position, isSource: true)
     }
 
-    // ---- pill
+    // ---- pill: tight around the notch, icon and count on the left wing, age on the right; title too on a normal screen
     var pill: some View {
         let t = m.top
-        let n = m.items.values.filter { $0.state == t?.state && (t?.state != "done" || $0.unread) }.count
+        let n = t.map { top in m.items.values.filter { $0.state == top.state && (top.state != "done" || $0.unread) }.count } ?? 0
         let working = m.items.values.filter { $0.state == "working" }.count
-        return HStack(spacing: 6) {
+        let width = geo.size(.pill, m).width
+        return Group {
             if !m.hint.isEmpty {
                 // Right after a jump that could not pick Orca's tab: nothing else, so it is read in full.
-                Image(systemName: "arrow.up.right.square").font(.system(size: 12, weight: .semibold)).foregroundColor(.orange)
-                Spacer(minLength: 0)
-                Text(m.hint).font(.system(size: 12, weight: .semibold)).foregroundColor(.orange).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: geo.notch ? geo.notchW : 0)
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.right.square").font(.system(size: 12, weight: .semibold)).foregroundColor(.orange)
+                    Spacer(minLength: 0)
+                    Text(m.hint).font(.system(size: 12, weight: .semibold)).foregroundColor(.orange).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: geo.notch ? geo.notchW : 0)
+                }.padding(.horizontal, 14)
             } else if let t = t {
-                icon(t.state, t.id, size: 12)
-                Text("\(n)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundColor(stateColor(t.state))
-                    .contentTransition(.numericText(value: Double(n))).scaleEffect(m.bump ? 1.45 : 1).help(countNoun(t.state, n))
-                Spacer(minLength: geo.notchW)
-                if !geo.notch {
-                    Text(t.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-                        .matchedGeometryEffect(id: "title-\(t.id)", in: ns, properties: .position, isSource: true)
-                    if !t.group.isEmpty && !t.title.hasPrefix(t.group) { Text(t.group).font(.system(size: 10)).dim().lineLimit(1).fixedSize() }
+                if geo.notch {
+                    let wing = (width - geo.notchW) / 2
+                    HStack(spacing: 0) {
+                        HStack(spacing: 5) { icon(t.state, t.id, size: 12); countText(n, t) }.frame(width: wing, alignment: .center)
+                        Color.clear.frame(width: geo.notchW)
+                        HStack(spacing: 5) {
+                            ageText(t)
+                            if working > 0 && t.state != "working" { workingMark(working) }
+                            if !m.awayBadge.isEmpty { awayMark(m.awayBadge) }
+                        }.frame(width: wing, alignment: .center)
+                    }
+                } else {
+                    HStack(spacing: 5) {
+                        icon(t.state, t.id, size: 12)
+                        countText(n, t)
+                        Text(t.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+                            .matchedGeometryEffect(id: "title-\(t.id)", in: ns, properties: .position, isSource: true)
+                        if !t.group.isEmpty && !t.title.hasPrefix(t.group) { Text(t.group).font(.system(size: 10)).dim(0.5).lineLimit(1).fixedSize() }
+                        Spacer(minLength: 6)
+                        ageText(t)
+                        if working > 0 && t.state != "working" { workingMark(working) }
+                        if !m.awayBadge.isEmpty { awayMark(m.awayBadge) }
+                    }.padding(.horizontal, 12)
                 }
-                Text(t.state == "working" ? ago(t.startedAt) : t.state == "needs_you" ? "等待 \(ago(t.stateSince))" : ago(t.stateSince))
-                    .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.85)).fixedSize()
-                if working > 0 && t.state != "working" { Text("◌\(working)").font(.system(size: 11)).monospacedDigit().dim().fixedSize().help(countNoun("working", working)) }
-                if !m.awayBadge.isEmpty { Text(m.awayBadge).font(.system(size: 9, weight: .bold)).padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(Color.orange)).help(m.awayBadge).fixedSize() }
             }
         }
-        .padding(.horizontal, 14).contentShape(Rectangle()).onTapGesture { act("pill", ["screen": screen]) }
+        .frame(width: width, height: geo.barH)
+        .contentShape(Rectangle()).onTapGesture { act("pill", ["screen": screen]) }
+    }
+
+    func countText(_ n: Int, _ t: Item) -> some View {
+        Text("\(n)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundColor(.white.opacity(0.95))
+            .contentTransition(.numericText(value: Double(n))).scaleEffect(m.bump ? 1.45 : 1).fixedSize().help(countNoun(t.state, n))
+    }
+
+    func ageText(_ t: Item) -> some View {
+        Text(t.state == "working" ? ago(t.startedAt) : t.state == "needs_you" ? "等待 \(ago(t.stateSince))" : ago(t.stateSince))
+            .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.5)).fixedSize()
+    }
+
+    func workingMark(_ working: Int) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "circle.dotted").font(.system(size: 9, weight: .semibold))
+            Text("\(working)").font(.system(size: 11, weight: .medium)).monospacedDigit()
+        }.foregroundColor(.white.opacity(0.5)).fixedSize().help(countNoun("working", working))
+    }
+
+    func awayMark(_ badge: String) -> some View {
+        Text(badge).font(.system(size: 9, weight: .bold)).foregroundColor(.white)
+            .padding(.horizontal, 5).padding(.vertical, 1.5)
+            .background(Capsule().fill(Color.orange)).fixedSize().help(badge)
     }
 
     // ---- peek: one item, one line
