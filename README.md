@@ -4,6 +4,8 @@
 
 Community plugin, not made or endorsed by the Orca team.
 
+> **A fork of [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island) (MIT).** Same plugin id and feature set, with a tighter and quieter island, in-list renaming, a direct-jump switch and a few sync fixes. See [What this fork changes](#what-this-fork-changes); the full how-to with pictures is in [中文说明](#中文说明).
+
 [中文说明](#中文说明)
 
 ![Island for Orca: a prompt that needs you, the list, and the prompt opened in the island](media/cover.png)
@@ -31,7 +33,7 @@ Click the island to open the list. It holds every agent, grouped by project or b
 - failed automations,
 - orchestration gates.
 
-A small glyph shows what each row is: a terminal, a bot, or Orca itself. Hovering the island only makes it grow and glow; it does not open the list.
+Each row leads with its state (a spinning arc while running), then the title and a subtitle that already says where it comes from. Hovering the island only makes it grow and glow; it does not open the list.
 
 | By project | By bot |
 |---|---|
@@ -41,7 +43,8 @@ A small glyph shows what each row is: a terminal, a bot, or Orca itself. Hoverin
 
 ### Open a row, or jump straight there
 
-- **Click a row** to open it in the island: you see the question, its options and where it comes from.
+- **Click a row** to jump straight to it in Orca (the 点击条目直接跳转 setting, on by default). Turn that setting off to open the row in the island first and see the question, its options and where it comes from.
+- **Rename a session in place:** hover a row, click the pencil, type, press Return (Esc cancels). It renames the tab in Orca itself.
 - **Jump to it in Orca:**
   - click **↗** on the row, the button in the opened row, or a peek;
   - or press **⌃⌥⇧U** anywhere for the next row that needs you.
@@ -100,6 +103,22 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 - Hidden from screenshots and screen recordings by default (best effort).
 
 ![What changed while you were away, as one short summary](media/readme/away.png)
+
+## What this fork changes
+
+| Before (upstream) | Now |
+|---|---|
+| ![](docs/screenshots/pill-before.png) | ![](docs/screenshots/pill.png) |
+
+- **A narrower, quieter collapsed pill.** It used to stick out 110 pt on each side of the notch with a bright outline. It now hugs the notch (about 271 pt instead of 399 pt), centres its content in each wing and keeps only a hairline at rest.
+- **Running means spinning.** Working rows show a rotating arc in Orca's yellow instead of a static grey glyph.
+- **Clearer list hierarchy.** Project names are larger and colour-coded, show Orca's own project icon (image or emoji), the branch sits right after the project name, and title, subtitle and status share one baseline.
+- **Rename a session from the list** (pencil on the row), and **click to jump directly** (new 点击条目直接跳转 setting, on by default).
+- **Fixes:** terminal agents that already existed are no longer missed (the island used to show 2 running when 3 were), a read "done" row no longer outranks running rows in the pill count, and a project icon changed in Orca shows up the next time the island opens.
+
+![The list](docs/screenshots/list.png)
+
+![Renaming a row](docs/screenshots/rename.png)
 
 ## Install
 
@@ -161,6 +180,7 @@ In Orca's plugin settings, under Island for Orca:
 | 显示 Orca 的待你决定 (Orca decisions) | on | Bot questions, plugin approvals, failed automations, gates (via the `orca` CLI) |
 | 命令行工具 orca 的路径 (orcaCli) | empty | Path to the `orca` CLI; empty uses the one inside Orca.app |
 | 记录事件 (record) | off | Stores raw agent and workspace events in plugin storage, for bug reports |
+| 点击条目直接跳转 (direct jump) | **on** | A row click jumps to Orca at once; off opens the row first, then 「去 Orca」 |
 | 允许在 Island 中直接回答 (answering) | **off** | Also needs your confirmation in the island's ⚙ |
 
 ### Island missing on an external screen
@@ -194,6 +214,8 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 社区插件，不是 Orca 团队制作，也未经其认可。界面目前只有中文；封面图与语言无关。
 
+> **本项目基于 [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island)（MIT）改造。** 插件 ID 和原有功能全部保留，在此基础上重做了外观、加了列表内重命名和「点击条目直接跳转」开关，并修了几处同步问题。改动清单见[本分支改了什么](#本分支改了什么)，用法见[操作说明](#操作说明)。
+
 ### 功能
 
 - **等你的事一眼可见**
@@ -203,10 +225,10 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 - **所有事情一个列表**
   - 点击小岛打开列表，可按项目或按 Bot 分组。
   - 列表包括：终端会话、等你决定的 Orca bot 问题、插件授权、失败的自动化，以及编排关卡。
-  - 每行前有小图标，标明是终端、Bot 还是 Orca 自己的事项。
+  - 每行最前面是状态（运行中是一个转动的圆弧），副标题里已经写明它来自哪里。
   - 悬停只会让小岛变大、发光，不会打开列表。
 - **打开一行，或直接跳过去**
-  - 点一行，在小岛里查看问题、选项和来源。
+  - 默认点击一行就直接跳到 Orca（设置「点击条目直接跳转」，默认开）；关掉它，就变成先在小岛里打开这一行，看问题、选项和来源，再点「去 Orca」。
   - 要跳到 Orca：点这一行的 **↗**、打开后的按钮、或点预览；也可以在任何地方按 **⌃⌥⇧U** 跳到下一条等你的事。
   - 终端行会直接跳到那个终端。Bot 的「需要你处理」事项会在 Orca 里直接打开那一项（需要 Orca 1.4.293 或更新）。Bot 的聊天标签页 Orca 还不能直接打开，小岛会告诉你切到哪个聊天。
 - **已知限制**：来自 Orca，不是小岛本身的问题。Orca 提供相应接口后就会消失，见 [Needs Orca](docs/roadmap.md#needs-orca)。
@@ -235,6 +257,48 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
   - 锁屏时保持安静，回来后显示一条摘要，例如「你离开的 1 小时 10 分钟里：1 个任务失败…」；点它直接跳到这些新行。
   - 有刘海的 MacBook 上，小岛从刘海里展开；其他屏幕上，它是顶部居中的小药丸。也可以只显示在菜单栏。
   - 默认在截图和录屏中隐藏（尽力而为）。
+
+### 操作说明
+
+**收起时**
+
+小岛只从刘海两侧各伸出一小段：左边是运行中的数量（一个转动的黄色圆弧加数字），右边是运行时长。鼠标移上去只会放大、发光，不会展开。
+
+![收起状态](docs/screenshots/pill.png)
+
+**展开列表**
+
+点一下小岛就展开。列表按项目（或按 Bot）分组：项目名用项目色，后面跟着分支名；一个项目有多个工作区时，每个工作区单独一行小标题。
+
+![展开的列表](docs/screenshots/list.png)
+
+| 位置 | 能做什么 |
+|---|---|
+| 点一行 | 直接跳到 Orca 里对应的终端（可在设置里改成先看详情） |
+| 行右侧 ↗ | 跳到 Orca |
+| 行右侧铅笔 | 重命名会话：标题变成输入框，回车保存，Esc 取消；改的是 Orca 自己的标签页标题 |
+| 行右侧 × | 已结束的行：移除；等你的行：隐藏 30 分钟；几秒内可以「撤销」 |
+| 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
+| 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
+| 顶部 ⚙ | 在小岛里开关「直接回答」等选项 |
+| 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
+
+![在列表里重命名会话](docs/screenshots/rename.png)
+
+### 本分支改了什么
+
+| 改造前（原项目） | 现在 |
+|---|---|
+| ![](docs/screenshots/pill-before.png) | ![](docs/screenshots/pill.png) |
+
+- **收起状态更窄、更安静。** 原来刘海两侧各多出 110pt（总宽约 399pt），还带一圈刺眼的白框；现在按内容计算宽度（约 271pt，窄了三分之一），内容居中在两侧，静止时只有一条几乎看不见的细线，只有「需要你」时带一点暖色光晕。
+- **运行中会转。** 运行中的行、胶囊和详情里都换成转动的圆弧，用的是 Orca 自己的黄色（#FCBD00）；系统开了「减弱动态效果」时不转。
+- **列表层级更清楚。** 项目名加大加粗并按项目上色；项目图标直接用 Orca 里的（图片和 emoji 都支持）；只有一个工作区时分支名跟在项目名后面；每行的标题、副标题和右侧状态在同一条基线上；去掉了重复的终端小图标；展开的面板四角都是圆角。
+- **列表里可以重命名会话**（行上的铅笔），**新增「点击条目直接跳转」设置**（默认开）。
+- **修了三处问题：**
+  - 已经存在的终端 agent 不再被漏掉。原来没有 `mainAgent` 的终端会话不会同步进小岛，会出现「明明 3 个在跑，只显示 2 个」。
+  - 已读过的完成项不再压过运行中的项。原来胶囊会显示一个「0」加一段不相干的时长。
+  - 在 Orca 里改了项目图标后，下次打开小岛就会跟着变。
 
 ### 安装
 
