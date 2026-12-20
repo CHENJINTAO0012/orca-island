@@ -276,6 +276,7 @@ final class Model: ObservableObject {
     /// Rows in the order the open list draws them.
     var rowIds: [String] { lines.compactMap { if case .row(let r) = $0.kind { return r.id } else { return nil } } }
     var selectedId: String? { mode == .list ? rowIds[safe: selected] : nil }
+    var renameTarget: String? { rowIds[safe: selected].flatMap { items[$0]?.title } }
 }
 
 let FINISHED: Set<String> = ["done", "failed", "interrupted"]
@@ -345,7 +346,7 @@ struct Geo: Equatable {
             let extra = model.peek == nil && !model.sumTitle.isEmpty ? CGFloat(max(0, model.sumLines.count + 1 - 2)) * 16 + 8 : 0
             return CGSize(width: max(model.sumTitle.isEmpty ? 400 : 460, notchW + 220), height: (notch ? barH : 4) + 58 + extra)
         case .list: return CGSize(width: openWidth, height: listHeight(model))
-        case .settings: return CGSize(width: openWidth, height: min(maxH, barH + 270))
+        case .settings: return CGSize(width: openWidth, height: min(maxH, barH + 410))
         case .detail: return CGSize(width: openWidth, height: min(maxH, barH + model.lay.total))
         }
     }
@@ -475,7 +476,7 @@ struct IslandView: View {
                 default: EmptyView()
                 }
                 mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, editingId: m.editingId, draft: $m.draft, act: act).equatable() }
-                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, act: act) }
+                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
             .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop))
@@ -630,16 +631,22 @@ struct RowView: View, Equatable {
     static func == (a: RowView, b: RowView) -> Bool { a.r == b.r && a.selected == b.selected && a.editing == b.editing }
     var on: Bool { hover.id == r.id }
     /// State label and its age, at the title's size so the two share one baseline.
+    /// Fixed columns so every row's label and age start at the same x, whatever the age's length.
     private var statusLine: some View {
         let parts = r.status.split(separator: " ", maxSplits: 1).map(String.init)
         return HStack(spacing: 4) {
             Text(parts.first ?? r.status).font(.system(size: 12, weight: .medium)).foregroundColor(stateColor(r.state))
-            if parts.count > 1 { Text(parts[1]).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.45)) }
-        }.fixedSize().frame(height: 18, alignment: .center)
+                .frame(width: 38, alignment: .leading)
+            if parts.count > 1 {
+                Text(parts[1]).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.45))
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                    .frame(width: 34, alignment: .leading)
+            }
+        }.frame(width: 76, height: 18, alignment: .leading)
     }
     private var glyph: some View {
         Group {
-            if r.state == "working" { Spinner(size: 14) }
+            if r.state == "working" { Spinner(size: 11) }
             else { Text(SYMBOL[r.state] ?? "•").font(.system(size: 14, weight: .bold)).foregroundColor(stateColor(r.state)) }
         }.frame(width: 18, height: 18)
     }
@@ -660,19 +667,20 @@ struct RowView: View, Equatable {
     }
     private var actions: some View {
         HStack(spacing: 0) {
-            Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.8)).frame(width: 20, height: 18).contentShape(Rectangle())
-                .opacity(on || selected ? 1 : 0).help("重命名").onTapGesture { act("rename_start", ["id": r.id, "name": r.title]) }
-            Text("↗").font(.system(size: 12, weight: .bold)).dim(0.8).frame(width: 22, height: 18).contentShape(Rectangle())
+            Text("↗").font(.system(size: 12, weight: .bold)).dim(0.8).frame(width: 18, height: 18).contentShape(Rectangle())
                 .opacity(on || selected ? 1 : 0).help(r.jump).onTapGesture { act("jump", ["id": r.id]) }
+            // The × slot is always reserved so the status column keeps one right edge in every state.
             if r.state != "working" {
                 Text("×").font(.system(size: 14)).dim(0.5).frame(width: 16, height: 18).contentShape(Rectangle()).onTapGesture { act("dismiss", ["id": r.id]) }
                     .help(r.state == "needs_you" ? "隐藏 30 分钟" : "移除")
+            } else {
+                Color.clear.frame(width: 16, height: 18)
             }
         }
     }
     var body: some View {
         // Everything on the first line shares one baseline: state glyph, title, status, actions.
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: 6) {
             glyph
             titleBlock
             statusLine
@@ -768,8 +776,9 @@ struct ListView: View, Equatable {
     @ViewBuilder func line(_ l: LineVM) -> some View {
         switch l.kind {
         case .row(let r): RowView(r: r, selected: selectedId == r.id, editing: editingId == r.id, hover: hover, draft: $draft, act: act).equatable()
+            .padding(.leading, 18)
             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: 24))))
-        case .section(let n): Text(n).font(.system(size: 11.5, weight: .medium)).dim(0.78).lineLimit(1).padding(.leading, 34).frame(height: l.height, alignment: .center).transition(.opacity)
+        case .section(let n): Text(n).font(.system(size: 11.5, weight: .medium)).dim(0.78).lineLimit(1).padding(.leading, 52).frame(height: l.height, alignment: .center).transition(.opacity)
         case .group(let name, let key, let collapsed, let counts, let icon, let branch):
             HStack {
                 Text(collapsed ? "▸" : "▾").font(.system(size: 10)).dim(0.8)
@@ -802,9 +811,15 @@ struct ListView: View, Equatable {
     }
 }
 
+struct RenameRow: Identifiable, Equatable { let id, title, meta: String }
+
 struct SettingsView: View {
     let allow: Bool, granted: Bool, confirming: Bool, hide: Bool, direct: Bool
+    let renameRows: [RenameRow]
+    let editingId: String?
+    @Binding var draft: String
     let act: (String, [String: Any]) -> Void
+    @FocusState private var focus: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -856,6 +871,38 @@ struct SettingsView: View {
                 Capsule().fill(direct ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
                     .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: direct ? 8 : -8)).contentShape(Rectangle())
                     .onTapGesture { act("toggle_direct", [:]) }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("重命名会话").font(.system(size: 12.5, weight: .semibold))
+                if renameRows.isEmpty {
+                    Text("当前没有会话").font(.system(size: 11)).dim(0.6)
+                } else {
+                    ScrollView {
+                        VStack(spacing: 4) {
+                            ForEach(renameRows) { r in
+                                HStack(spacing: 8) {
+                                    if editingId == r.id {
+                                        TextField("", text: $draft).textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
+                                            .focused($focus, equals: r.id)
+                                            .onSubmit { act("rename_end", ["id": r.id, "name": draft]) }
+                                    } else {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(r.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                                            if !r.meta.isEmpty { Text(r.meta).font(.system(size: 11)).dim(0.6).lineLimit(1) }
+                                        }
+                                        Spacer(minLength: 8)
+                                        Text("点一下改名").font(.system(size: 11)).dim(0.55)
+                                    }
+                                }
+                                .padding(.horizontal, 8).frame(height: 32)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(editingId == r.id ? 0.14 : 0.06)))
+                                .contentShape(Rectangle())
+                                .onTapGesture { if editingId != r.id { act("rename_at", ["id": r.id]) } }
+                            }
+                        }
+                    }.frame(maxHeight: 145)
+                    .onChange(of: editingId) { _, id in if let id { focus = id } }
+                }
             }
             Spacer(minLength: 0)
             Text("其他设置：Orca 设置 → 插件 → Island for Orca → ⋯ → 详情").font(.system(size: 10.5)).dim(0.5)
@@ -1169,6 +1216,7 @@ final class Island: NSObject, NSMenuDelegate {
         model.powerMenu = false
         guard isOpen else { return }
         releaseKey(); navKeys(false)
+        model.editingId = nil // a half-typed rename must not come back as an empty title next time
         model.draft = ""; model.status = ""; model.sending = false
         let seen = model.groups.isEmpty ? Array(model.items.keys) : model.groups.filter { !$0.collapsed }.flatMap { $0.sections.flatMap { $0.ids } }
         go(model.items.isEmpty ? .hidden : .pill)
@@ -1178,7 +1226,7 @@ final class Island: NSObject, NSMenuDelegate {
     }
 
     func back() {
-        if model.mode == .settings { model.confirmAnswer = false; go(.list); navKeys(true) }
+        if model.mode == .settings { model.confirmAnswer = false; model.editingId = nil; go(.list); navKeys(true) }
         else if model.mode == .detail { releaseKey(); model.draft = ""; model.status = ""; model.sending = false; detailSeq += 1; model.detail.id = ""; go(.list); navKeys(true) } else { close() }
     }
 
@@ -1312,6 +1360,15 @@ final class Island: NSObject, NSMenuDelegate {
         case "toggle_capture": emit(["type": "setting", "key": "hideFromCapture", "value": !model.hideFromCapture])
         case "toggle_direct": emit(["type": "setting", "key": "directJump", "value": !model.directJump])
         case "cancel_answer": withAnimation(Motion.expand) { model.confirmAnswer = false }
+        case "rename_from_settings":
+            go(.list)
+            if let id = model.selectedId {
+                model.editingId = id; model.draft = model.items[id]?.title ?? ""; allowKey()
+            }
+        case "rename_at":
+            if let id = d["id"] as? String, let it = model.items[id] {
+                model.editingId = id; model.draft = it.title; allowKey()
+            }
         case "rename_start":
             model.editingId = d["id"] as? String; model.draft = (d["name"] as? String) ?? ""; allowKey()
         case "rename_end":
@@ -1330,6 +1387,7 @@ final class Island: NSObject, NSMenuDelegate {
             // Shown at once with what is known; the worker fills in the question and options.
             var x = Detail(); x.id = id; x.title = it.title; x.source = [it.group, it.sub].filter { !$0.isEmpty }.joined(separator: " · ")
             x.question = it.detail ?? ""; x.primary = it.jump
+            model.editingId = nil
             model.detail.id = id; model.status = ""; model.draft = ""
             setDetail(x) { [weak self] in if let s = self, s.isOpen, s.model.detail.id == id { s.go(.detail); s.navKeys(true) } }
             emit(["type": "clicked", "action": "open", "id": id])

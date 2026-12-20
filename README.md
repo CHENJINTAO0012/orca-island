@@ -74,11 +74,10 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 |---|---|
 | 点一行 | 直接跳到 Orca 里对应的终端（可在设置里改成先看详情） |
 | 行右侧 ↗ | 跳到 Orca |
-| 顶部铅笔（⚙ 左边） | 重命名选中的会话：标签变成输入框，回车保存，Esc 取消；改的是 Orca 自己的标签页标题 |
 | 行右侧 × | 已结束的行：移除；等你的行：隐藏 30 分钟；几秒内可以「撤销」 |
 | 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
 | 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
-| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转 |
+| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转、「重命名当前会话」 |
 | 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
 
 ![行右侧的操作：↗ 跳到 Orca](docs/screenshots/row-actions.png)
@@ -120,7 +119,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 **新功能**
 
-- **列表里重命名会话。** 点顶部铅笔，标题变成输入框，回车保存，Esc 取消。改的是 Orca 自己的终端标签页标题，所以 Orca 的标签页、侧栏和历史里的名字一起变。
+- **列表里重命名会话。** 选中一行，打开 ⚙ 设置面板点「重命名当前会话」，标题变成输入框，回车保存，Esc 取消。改的是 Orca 自己的终端标签页标题，所以 Orca 的标签页、侧栏和历史里的名字一起变。
 - **「点击条目直接跳转」开关（默认开）。** 开：点一行直接跳到 Orca；关：先打开详情，再点「去 Orca」。小岛 ⚙ 和 Orca 的插件设置里都能改。
 - **打开小岛时重新读取 Orca 的项目列表。** 在 Orca 里改了项目图标、项目名或工作区，下次打开小岛就是新的。
 
@@ -270,7 +269,7 @@ Each row leads with its state (a spinning arc while running), then the title and
 #### Open a row, or jump straight there
 
 - **Click a row** to jump straight to it in Orca (the 点击条目直接跳转 setting, on by default). Turn that setting off to open the row in the island first and see the question, its options and where it comes from.
-- **Rename a session in place:** select a row, click the pencil next to the gear in the list header, type, press Return (Esc cancels). It renames the tab in Orca itself.
+- **Rename a session in place:** select a row, open the ⚙ settings panel and click "重命名当前会话", type, press Return (Esc cancels). It renames the tab in Orca itself.
 - **Jump to it in Orca:**
   - click **↗** on the row, the button in the opened row, or a peek;
   - or press **⌃⌥⇧U** anywhere for the next row that needs you.
@@ -365,7 +364,7 @@ Against upstream (`0f4bf02`) this fork changes 12 files, +762 / −235 lines; 35
 
 **New**
 
-- **Rename a session from the list.** The top-bar pencil turns the title into a field; Enter saves, Esc cancels. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
+- **Rename a session from the list.** The ⚙ panel's "重命名当前会话" button turns the selected title into a field; Enter saves, Esc cancels. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
 - **"点击条目直接跳转" switch (on by default).** On: a click jumps straight to Orca. Off: the detail opens first, then "去 Orca". Available in the island's ⚙ panel and in Orca's plugin settings.
 - **Opening the island re-reads Orca's projects**, so an icon, name or worktree changed in Orca shows up at once.
 

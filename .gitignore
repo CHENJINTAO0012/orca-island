@@ -5,3 +5,4 @@ helper/bin/
 *.log
 __pycache__/
 *.pyc
+.opencode/

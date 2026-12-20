@@ -737,7 +737,35 @@ test('real helper: direct jump setting jumps on row click instead of opening the
   b.stop()
 })
 
-test('real helper: renaming a row sends the new name and leaves edit mode', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+test('real helper: closing the island while renaming leaves no row in edit mode', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-rename-close.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  b.send({ type: 'upsert', item: { id: 'a', title: 'old name', state: 'working' } })
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
+  await tick(400)
+  const state = async () => {
+    const n = msgs.filter((m) => m.type === 'state').length
+    b.send({ type: 'debug_state' })
+    for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
+    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { editing: string; mode: string }
+  }
+  b.send({ type: 'debug_act', action: 'settings', data: {} })
+  b.send({ type: 'debug_act', action: 'rename_at', data: { id: 'a' } })
+  await tick(100)
+  assert.equal((await state()).editing, 'a')
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } }) // closes the island mid-rename
+  await tick(200)
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } }) // opens the list again
+  await tick(300)
+  const s = await state()
+  assert.deepEqual([s.mode, s.editing], ['list', '']) // the row shows its title, not an empty field
+  b.stop()
+})
+
+test('real helper: renaming the selected row from settings sends the new name and leaves edit mode', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
   const msgs: HelperMsg[] = []
   const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-rename.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
   onExit.push(() => b.stop())
@@ -750,16 +778,18 @@ test('real helper: renaming a row sends the new name and leaves edit mode', { sk
     const n = msgs.filter((m) => m.type === 'state').length
     b.send({ type: 'debug_state' })
     for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
-    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { editing: string }
+    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { editing: string; mode: string }
   }
-  b.send({ type: 'debug_act', action: 'rename_start', data: { id: 'a', name: 'old name' } })
+  b.send({ type: 'debug_act', action: 'settings', data: {} })
   await tick(100)
-  assert.equal((await state()).editing, 'a')
-  b.send({ type: 'debug_act', action: 'rename_end', data: { id: 'a', name: ' new name ' } })
+  assert.equal((await state()).mode, 'settings')
+  b.send({ type: 'debug_act', action: 'rename_at', data: { id: 'a' } })
   await tick(100)
-  assert.equal((await state()).editing, '')
+  assert.deepEqual([(await state()).mode, (await state()).editing], ['settings', 'a'])
+  b.send({ type: 'debug_act', action: 'rename_end', data: { id: 'a', name: 'settings name' } })
+  await tick(100)
   const click = msgs.filter((m) => m.type === 'clicked').at(-1) as unknown as { action: string; id: string; name: string }
-  assert.deepEqual([click.action, click.id, click.name], ['rename', 'a', 'new name'])
+  assert.deepEqual([click.action, click.id, click.name], ['rename', 'a', 'settings name'])
   b.stop()
 })
 
@@ -806,7 +836,7 @@ test('real helper: the ⏻ and ⚙ header icons are the same optical size', { sk
     for (let i = 0; i < 200 && !msgs.slice(n).some((m) => m.type === 'snapped'); i++) await tick(20)
     return (msgs.slice(n).find((m) => m.type === 'snapped') as { ink: number[] }).ink
   }
-  // The header's right end: ⚙ is the last 26 pt button inside the 14 pt padding, ⏻ the one before it.
+  // The header's right end: ⚙ is the last 26 pt button inside the 14 pt padding, ⏻ sits to its left.
   const n = msgs.length
   b.send({ type: 'debug_state' })
   for (let i = 0; i < 100 && !msgs.slice(n).some((m) => m.type === 'state'); i++) await tick(20)
@@ -816,7 +846,7 @@ test('real helper: the ⏻ and ⚙ header icons are the same optical size', { sk
   // The list header starts below the island's own bar (taller on a notch screen, where "收起" would enter the box).
   const top = st.panels[0].barH + 2
   const gear = await ink([right - 26, top, right, top + 26])
-  const power = await ink([right - 54, top, right - 26, top + 26])
+  const power = await ink([right - 58, top, right - 32, top + 26])
   assert.ok(gear.length && power.length, `both drawn (${gear} / ${power})`)
   const h = (r: number[]) => r[3] - r[1]
   assert.ok(Math.abs(h(gear) - h(power)) <= 1, `ink heights ${h(power)} vs ${h(gear)} pt`)
