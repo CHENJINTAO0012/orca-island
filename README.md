@@ -110,6 +110,8 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 |---|---|
 | ![](docs/screenshots/pill-before.png) | ![](docs/screenshots/pill.png) |
 
+The black gap in the middle of the pill is the notch. The picture on the right shows the outline while the pointer is on the island; at rest the outline is a hairline you can barely see.
+
 - **A narrower, quieter collapsed pill.** It used to stick out 110 pt on each side of the notch with a bright outline. It now hugs the notch (about 271 pt instead of 399 pt), centres its content in each wing and keeps only a hairline at rest.
 - **Running means spinning.** Working rows show a rotating arc in Orca's yellow instead of a static grey glyph.
 - **Clearer list hierarchy.** Project names are larger and colour-coded, show Orca's own project icon (image or emoji), the branch sits right after the project name, and title, subtitle and status share one baseline.
@@ -118,7 +120,7 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 
 ![The list](docs/screenshots/list.png)
 
-![Renaming a row](docs/screenshots/rename.png)
+![Row actions: pencil renames the session in place, ↗ jumps to Orca](docs/screenshots/row-actions.png)
 
 ## Install
 
@@ -283,13 +285,15 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 | 顶部 ⚙ | 在小岛里开关「直接回答」等选项 |
 | 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
 
-![在列表里重命名会话](docs/screenshots/rename.png)
+![行右侧的操作：铅笔重命名会话、↗ 跳到 Orca](docs/screenshots/row-actions.png)
 
 ### 本分支改了什么
 
 | 改造前（原项目） | 现在 |
 |---|---|
 | ![](docs/screenshots/pill-before.png) | ![](docs/screenshots/pill.png) |
+
+胶囊中间空着的那一段是刘海。右图是鼠标放在小岛上时的描边，静止时描边细到几乎看不见。
 
 - **收起状态更窄、更安静。** 原来刘海两侧各多出 110pt（总宽约 399pt），还带一圈刺眼的白框；现在按内容计算宽度（约 271pt，窄了三分之一），内容居中在两侧，静止时只有一条几乎看不见的细线，只有「需要你」时带一点暖色光晕。
 - **运行中会转。** 运行中的行、胶囊和详情里都换成转动的圆弧，用的是 Orca 自己的黄色（#FCBD00）；系统开了「减弱动态效果」时不转。
