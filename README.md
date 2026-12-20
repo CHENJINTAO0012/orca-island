@@ -78,10 +78,12 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 | 行右侧 × | 已结束的行：移除；等你的行：隐藏 30 分钟；几秒内可以「撤销」 |
 | 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
 | 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
-| 顶部 ⚙ | 在小岛里开关「直接回答」等选项 |
+| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转 |
 | 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
 
 ![行右侧的操作：↗ 跳到 Orca](docs/screenshots/row-actions.png)
+
+![小岛里的 ⚙ 设置面板](docs/screenshots/settings.png)
 
 ## 本分支改了什么
 
@@ -91,14 +93,48 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 胶囊中间空着的那一段是刘海。右图是鼠标放在小岛上时的描边，静止时描边细到几乎看不见。
 
-- **收起状态更窄、更安静。** 原来刘海两侧各多出 110pt（总宽约 399pt），还带一圈刺眼的白框；现在按内容计算宽度（约 271pt，窄了三分之一），内容居中在两侧，静止时只有一条几乎看不见的细线，只有「需要你」时带一点暖色光晕。
-- **运行中会转。** 运行中的行、胶囊和详情里都换成转动的圆弧，用的是 Orca 自己的黄色（#FCBD00）；系统开了「减弱动态效果」时不转。
-- **列表层级更清楚。** 项目名加大加粗并按项目上色；项目图标直接用 Orca 里的（图片和 emoji 都支持）；只有一个工作区时分支名跟在项目名后面；每行的标题、副标题和右侧状态在同一条基线上；去掉了重复的终端小图标；展开的面板四角都是圆角。
-- **列表里可以重命名会话**（顶部铅笔，重命名选中的行），**新增「点击条目直接跳转」设置**（默认开）。
-- **修了三处问题：**
-  - 已经存在的终端 agent 不再被漏掉。原来没有 `mainAgent` 的终端会话不会同步进小岛，会出现「明明 3 个在跑，只显示 2 个」。
-  - 已读过的完成项不再压过运行中的项。原来胶囊会显示一个「0」加一段不相干的时长。
-  - 在 Orca 里改了项目图标后，下次打开小岛就会跟着变。
+相对上游（`0f4bf02`）一共改了 12 个文件、+762 / −235 行，其中小岛本体 `helper/island.swift` 改了 354 行。下面是完整清单。
+
+**收起状态**
+
+- **宽度按内容算，不再固定。** 刘海屏原来固定「刘海宽 + 220pt」（约 399pt），现在只伸出两小段翅膀：每侧最少 46pt，按内容加宽，实测约 271pt，窄了三分之一。无刘海屏原来固定 320pt，现在在 120–300pt 之间自适应，标题过长就截断。
+- **去掉了那圈白框。** 静止时描边从 1.5pt、90% 不透明度降到 0.75pt、16%，几乎看不见；鼠标移上去才显示状态色描边和光晕。只有「需要你」时，静止状态带一点暖色光晕。
+- **内容居中在两侧翅膀里。** 原来数字和时长被推到最外沿、中间空一大段；现在左边是状态图标加数量，右边是时长，各自在自己的翅膀里居中。
+- **数字和时长换了层级。** 数量改成白色（原来用状态色），时长降到 50% 透明度；「需要你」时显示「等待 x」；旁边还有别的任务在跑时显示小转圈加数量；离开徽标改成橙色胶囊。
+- **状态图标换成系统图标。** 原来用字符 `◌ ! ✗ ✓ ⊘`，现在用 SF Symbol（感叹号、叉、对勾、减号的圆标）。
+
+**运行中的指示**
+
+- **运行中 = 转动。** 原来的灰色静态圆环换成转动的圆弧：淡轨道加一段亮弧，1.2 秒一圈。用在收起胶囊、列表行、详情页头和预览里；系统开了「减弱动态效果」时停转。
+- **颜色用 Orca 自己的黄。** 运行中从灰色改成 `#FCBD00`。
+- **展开列表右上角的分组计数保持静态。** 那里转起来太花，只有行内和胶囊里转。
+
+**展开列表**
+
+- **项目名更大、带颜色。** 从 11.5pt 加粗改成 13pt 加粗，并按项目名固定分配 8 种颜色之一，同一个项目每次都是同一个颜色；无刘海胶囊和预览里的项目名也跟着上色。
+- **项目图标用 Orca 自己的。** 直接读 Orca 里设置的图标（图片和 emoji 都支持），没有图标时才回退成文件夹；emoji 不再被裁切。
+- **分支名跟在项目名后面。** 一个项目只有一个工作区时，分支名和项目名同一行；多个工作区时仍然各占一行小标题。小标题的字号、亮度和缩进都调大了（10.5pt / 50% → 11.5pt / 78%）。
+- **去掉了重复的终端小图标。** 来源已经写在副标题里。
+- **一行里的东西对齐到同一条基线。** 状态图标、标题、右侧状态和操作按钮都按第一行顶部对齐；右侧状态拆成「状态（状态色）+ 时长（暗色等宽）」，字号统一到 12pt。
+- **展开的面板四角都是圆角。** 只有贴在屏幕边缘的收起胶囊保持平顶。
+
+**新功能**
+
+- **列表里重命名会话。** 点顶部铅笔，标题变成输入框，回车保存，Esc 取消。改的是 Orca 自己的终端标签页标题，所以 Orca 的标签页、侧栏和历史里的名字一起变。
+- **「点击条目直接跳转」开关（默认开）。** 开：点一行直接跳到 Orca；关：先打开详情，再点「去 Orca」。小岛 ⚙ 和 Orca 的插件设置里都能改。
+- **打开小岛时重新读取 Orca 的项目列表。** 在 Orca 里改了项目图标、项目名或工作区，下次打开小岛就是新的。
+
+**修掉的问题**
+
+- **已经在跑的终端 agent 会被漏掉。** 原来没有 `mainAgent` 的终端会话不会同步进小岛，会出现「明明 3 个在跑，只显示 2 个」。
+- **已读的完成项会压过运行中的项。** 原来胶囊可能显示「0」加一段不相干的时长；现在排序和计数都只把进行中的和未读的完成项排在前面。
+- **emoji 项目图标永远不更新。** 原来只认图片图标。
+- **在 Orca 里改了项目图标，小岛不变。** 现在打开小岛即刷新。
+
+**测试和文档**
+
+- 自动化测试从 173 条加到 175 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、列表内重命名、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致。
+- README 改成中文在前、英文在后，截图全部换成新界面；版本号 1.0.4。
 
 ## 安装
 
@@ -262,7 +298,7 @@ Answering is off by default. To use it, turn it on in ⚙ and confirm. You can t
 
 Before it types anything, the plugin checks that the prompt on screen is still the one you saw. Bot questions are answered in Orca.
 
-![Settings: answering is off until you turn it on and confirm](media/screenshots/settings.png)
+![The island's ⚙ panel: answering, hide from capture and direct jump](docs/screenshots/settings.png)
 
 #### Keep the list tidy
 
@@ -302,11 +338,48 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 
 The black gap in the middle of the pill is the notch. The picture on the right shows the outline while the pointer is on the island; at rest the outline is a hairline you can barely see.
 
-- **A narrower, quieter collapsed pill.** It used to stick out 110 pt on each side of the notch with a bright outline. It now hugs the notch (about 271 pt instead of 399 pt), centres its content in each wing and keeps only a hairline at rest.
-- **Running means spinning.** Working rows show a rotating arc in Orca's yellow instead of a static grey glyph.
-- **Clearer list hierarchy.** Project names are larger and colour-coded, show Orca's own project icon (image or emoji), the branch sits right after the project name, and title, subtitle and status share one baseline.
-- **Rename a session from the list** (top-bar pencil, renames the selected row), and **click to jump directly** (new 点击条目直接跳转 setting, on by default).
-- **Fixes:** terminal agents that already existed are no longer missed (the island used to show 2 running when 3 were), a read "done" row no longer outranks running rows in the pill count, and a project icon changed in Orca shows up the next time the island opens.
+Against upstream (`0f4bf02`) this fork changes 12 files, +762 / −235 lines; 354 of them are in the island itself (`helper/island.swift`). Full list below.
+
+**Collapsed pill**
+
+- **Width follows its content.** On a notch screen it used to be a fixed "notch + 220 pt" (about 399 pt); now it is two slim wings of at least 46 pt each, about 271 pt in practice. On a normal screen the fixed 320 pt became 120–300 pt, with a long title truncated.
+- **The bright outline is gone.** At rest the stroke went from 1.5 pt at 90 % to 0.75 pt at 16 %; the state colour and glow appear on hover. Only "needs you" keeps a faint warm glow at rest.
+- **Content is centred in each wing.** The count and the age used to sit at the far edges; now icon and count sit in the left wing, age in the right.
+- **Count and age changed level.** The count is white (it used to take the state colour), the age is at 50 % opacity, "needs you" reads 等待 x, other running tasks show a small spinner with their count, and the away badge is an orange capsule.
+- **State icons are SF Symbols.** The text glyphs `◌ ! ✗ ✓ ⊘` were replaced by filled circle symbols.
+
+**Running indicator**
+
+- **Running means spinning.** The static grey ring became a rotating arc (faint track plus a bright arc, 1.2 s a turn) in the collapsed pill, list rows, detail header and peek; it holds still when Reduce Motion is on.
+- **Orca's own yellow.** Working is `#FCBD00` instead of grey.
+- **Group counts in the list header stay static**; only rows and the pill spin.
+
+**Expanded list**
+
+- **Larger, colour-coded project names.** 11.5 pt → 13 pt bold, with one of eight colours chosen from the project name so a project always gets the same colour; the non-notch pill and peek follow.
+- **Orca's own project icons.** The icon set in Orca is used (image or emoji, emoji no longer clipped); the folder glyph is only a fallback.
+- **Branch name after the project name.** With one worktree the branch sits on the project line; several worktrees keep their own sub-heading, now larger, brighter and further indented (10.5 pt / 50 % → 11.5 pt / 78 %).
+- **The redundant terminal glyph is gone**; the source is already in the subtitle.
+- **One baseline per row.** Glyph, title, status and actions align to the first line; status is split into a state label in the state colour plus a dim monospaced age, both at 12 pt.
+- **Expanded panels have four rounded corners**; only the collapsed pill, fused to the screen edge, keeps a flat top.
+
+**New**
+
+- **Rename a session from the list.** The top-bar pencil turns the title into a field; Enter saves, Esc cancels. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
+- **"点击条目直接跳转" switch (on by default).** On: a click jumps straight to Orca. Off: the detail opens first, then "去 Orca". Available in the island's ⚙ panel and in Orca's plugin settings.
+- **Opening the island re-reads Orca's projects**, so an icon, name or worktree changed in Orca shows up at once.
+
+**Fixes**
+
+- **Terminal agents that were already running were missed** (no `mainAgent`), which showed "2 running" while 3 were running.
+- **A read "done" row outranked running rows**, so the pill could show "0" with an unrelated age; ranking and counting now put active and unread rows first.
+- **Emoji project icons never updated** (only image icons were read).
+- **A project icon changed in Orca did not refresh** until the island reopened.
+
+**Tests and docs**
+
+- Automated tests grew from 173 to 175: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, in-list rename, a working indicator that really rotates, and equal optical size of ⏻ and ⚙.
+- README is Chinese first with English after it, all screenshots are of the new UI; version 1.0.4.
 
 ![The list](docs/screenshots/list.png)
 
