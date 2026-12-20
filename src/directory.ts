@@ -157,7 +157,7 @@ export function secondary(i: Item): string {
 
 export type Counts = { needs_you: number; failed: number; done: number; working: number }
 export type Section = { name?: string; ids: string[] }
-export type Group = { key: string; name: string; counts: Counts; collapsed: boolean; sections: Section[] }
+export type Group = { key: string; name: string; counts: Counts; collapsed: boolean; sections: Section[]; icon?: string }
 
 const RANK: Record<Item['state'], number> = { needs_you: 0, failed: 1, done: 2, interrupted: 2, working: 4 }
 const rank = (i: Item): number => (i.state === 'needs_you' || i.state === 'working' || i.unread ? RANK[i.state] : 5)
@@ -165,7 +165,7 @@ const rank = (i: Item): number => (i.state === 'needs_you' || i.state === 'worki
 const byRank = (a: Item, b: Item): number => rank(a) - rank(b) || (rank(a) === 0 ? b.stateSince - a.stateSince : a.stateSince - b.stateSince)
 
 /** The tree the card and menu draw. `toggled` holds groups the person opened/closed by hand. */
-export function buildGroups(items: Item[], mode: GroupMode, toggled: Map<string, boolean> = new Map()): Group[] {
+export function buildGroups(items: Item[], mode: GroupMode, toggled: Map<string, boolean> = new Map(), icons: Map<string, string> = new Map()): Group[] {
   const buckets = new Map<string, Item[]>()
   for (const i of items) {
     const name = mode === 'bot' ? (i.bot ?? MINE) : (i.project ?? (i.bot ? 'Bots' : i.kind && i.kind !== 'session' ? 'Orca' : '其他'))
@@ -186,7 +186,8 @@ export function buildGroups(items: Item[], mode: GroupMode, toggled: Map<string,
     }
     const key = `${mode}:${name}`
     const idle = counts.needs_you + counts.failed + counts.done + counts.working === 0
-    const group: Group = { key, name, counts, collapsed: toggled.get(key) ?? idle, sections: [...sections].map(([n, ids]) => ({ ...(n ? { name: n } : {}), ids })) }
+    const icon = icons.get(name)
+    const group: Group = { key, name, counts, collapsed: toggled.get(key) ?? idle, sections: [...sections].map(([n, ids]) => ({ ...(n ? { name: n } : {}), ids })), ...(icon ? { icon } : {}) }
     return { group, top: sorted[0] }
   })
   return groups.sort((a, b) => byRank(a.top, b.top)).map((g) => g.group)
