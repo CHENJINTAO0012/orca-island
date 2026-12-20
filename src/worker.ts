@@ -235,6 +235,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     hideFromCapture: boolean
     orcaSource: boolean
     orcaCli: string
+    directJump: boolean
     allowAnswer: boolean
     /** 启用 Island: the master switch, mirrored from `power` (either one changes both). */
     enabled: boolean
@@ -251,6 +252,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     hideFromCapture: true,
     orcaSource: true,
     orcaCli: '',
+    directJump: true,
     allowAnswer: false,
     enabled: true
   }
@@ -464,14 +466,17 @@ export default function activate(orca: OrcaWorkerApi): void {
   const seedFromPs = (worktrees: PsWorktree[]): void => {
     for (const wt of worktrees) {
       for (const a of wt.agents ?? []) {
-        if (a.state === 'done' || !a.mainAgent) continue
+        if (a.state === 'done') continue
+        // Terminal agents in `worktree ps` often have no mainAgent; fall back to the agent's own state.
+        const main = a.mainAgent ?? { state: a.state, stateStartedAt: a.stateStartedAt ?? Date.now() }
         store.seed({
           workspaceId: null,
           workspaceListId: wt.worktreeId.startsWith('folder:') ? wt.worktreeId : wsByPath.get(wt.path ?? ''),
           paneKey: a.paneKey,
           state: a.state,
+          title: a.taskTitle ?? a.conversationName ?? a.displayName ?? undefined,
           receivedAt: Date.now(),
-          mainAgent: { state: a.mainAgent.state, stateStartedAt: a.mainAgent.stateStartedAt }
+          mainAgent: { state: main.state, stateStartedAt: main.stateStartedAt }
         })
       }
     }
@@ -650,6 +655,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     sounds: settings.sounds,
     hotkey: settings.hotkey,
     hideFromCapture: settings.hideFromCapture,
+    directJump: settings.directJump,
     allowAnswer: settings.allowAnswer,
     /** The switch is offered only when terminal access was granted. */
     answerGranted: ['terminal:read', 'terminal:send'].every((c) => orca.grantedCapabilities.includes(c)),
@@ -726,7 +732,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         // helper shows ("开启后，Island 可以向你的终端输入"), sent back as confirmed: true.
         // hideFromCapture needs no confirm: either way nothing is read or typed.
         const key = msg.key
-        if ((key !== 'allowAnswer' && key !== 'hideFromCapture') || typeof msg.value !== 'boolean') break
+        if ((key !== 'allowAnswer' && key !== 'hideFromCapture' && key !== 'directJump') || typeof msg.value !== 'boolean') break
         if (key === 'allowAnswer' && msg.value && msg.confirmed !== true) break
         try {
           await orca.settings.set(key, msg.value)

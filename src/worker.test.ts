@@ -96,6 +96,41 @@ test('items persist in storage and are restored on the next activation', async (
   await w2.deactivate()
 })
 
+test('source seeding picks up a working terminal agent without mainAgent', async () => {
+  const prev = main.testDeps.run
+  main.testDeps.run = (async (a: string[]) => {
+    const c = a.join(' ')
+    if (c === 'worktree ps')
+      return {
+        worktrees: [{
+          worktreeId: 'identity:wt2:local:1',
+          path: '/ws',
+          repo: 'web-app',
+          displayName: 'main',
+          branch: 'refs/heads/main',
+          agents: [{ paneKey: 'pk-1', orcaSessionId: 'sid-1', state: 'working', stateStartedAt: Date.now() - 60_000, agentType: 'opencode2', conversationName: '门店任务' }]
+        }]
+      }
+    if (c === 'bot list') return { bots: [] }
+    return { plugins: [], runs: [] }
+  }) as never
+  const host = mockHost({ settings: { helper: 'off' }, results })
+  const w = await mountWorker(main, { host })
+  try {
+    await waitFor(() => w.logs.some((l) => /seed|directory|source/.test(l)) || host.callsOf('statusBar.update').length > 0)
+    await tick(200)
+    const items = (await w.request('island.items' as never)) as { items: { id: string; state: string; paneKey: string; title: string; project?: string; workspace?: string }[] }
+    const row = items.items.find((i) => i.paneKey === 'pk-1')
+    assert.equal(row?.state, 'working', `seeded working row: ${JSON.stringify(items.items)} logs: ${w.logs.join(' | ')}`)
+    assert.equal(row?.title, '门店任务')
+    assert.equal(row?.project, 'web-app')
+    assert.equal(row?.workspace, 'main')
+  } finally {
+    await w.deactivate()
+    main.testDeps.run = prev
+  }
+})
+
 test('recorder (opt-in) records and dumps', async () => {
   const host = mockHost({ settings: { helper: 'off', record: true }, results })
   const worker = await mountWorker(main, { host })

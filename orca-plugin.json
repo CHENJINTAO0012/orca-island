@@ -4,14 +4,14 @@
   "id": "agent-island",
   "publisher": "leo-ni88",
   "name": "Island for Orca",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "A notch-style island for Orca on macOS: see which agents need you, finished or failed at a glance, and jump straight to them.",
   "author": {
     "name": "Leo-Ni88",
     "url": "https://github.com/Leo-Ni88"
   },
-  "repository": "https://github.com/Leo-Ni88/orca-island",
-  "homepage": "https://github.com/Leo-Ni88/orca-island",
+  "repository": "https://github.com/houpe/orca-island",
+  "homepage": "https://github.com/houpe/orca-island",
   "license": "MIT",
   "icon": "media/icon.png",
   "cover": {
@@ -261,6 +261,13 @@
         "description": "留空时使用 ORCA_CLI_COMMAND，否则用 Orca.app 自带的。",
         "type": "string",
         "default": ""
+      },
+      {
+        "key": "directJump",
+        "title": "点击条目直接跳转",
+        "description": "开启后点击列表里的条目立即跳到 Orca；关闭时先打开详情，再点「去 Orca」（二次确认）。",
+        "type": "boolean",
+        "default": true
       },
       {
         "key": "allowAnswer",

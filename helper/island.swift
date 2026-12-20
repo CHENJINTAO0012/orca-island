@@ -99,9 +99,12 @@ func parseItem(_ d: [String: Any]) -> Item? {
 }
 
 let ORDER: [String: Int] = ["needs_you": 0, "failed": 1, "done": 2, "interrupted": 3, "working": 4]
+func rank(_ i: Item) -> Int {
+    (i.state == "needs_you" || i.state == "working" || i.unread) ? (ORDER[i.state] ?? 9) : 5
+}
 func sorted(_ items: [Item]) -> [Item] {
     items.sorted { a, b in
-        let ra = ORDER[a.state] ?? 9, rb = ORDER[b.state] ?? 9
+        let ra = rank(a), rb = rank(b)
         if ra != rb { return ra < rb }
         if a.unread != b.unread { return a.unread }
         return a.stateSince < b.stateSince
@@ -124,6 +127,7 @@ func tint(_ state: String) -> NSColor {
     case "failed": return .systemRed
     case "done": return .systemGreen
     case "interrupted": return .systemGray
+    case "working": return NSColor(red: 252 / 255, green: 189 / 255, blue: 0, alpha: 1)
     default: return NSColor(white: 0.55, alpha: 1)
     }
 }
@@ -242,6 +246,7 @@ final class Model: ObservableObject {
     @Published var hoverScreen = -1
     @Published var allowAnswer = false
     @Published var hideFromCapture = true
+    @Published var directJump = false
     @Published var answerGranted = false
     /// Waiting for the second click that turns answering on.
     @Published var confirmAnswer = false
@@ -355,7 +360,7 @@ struct Geo: Equatable {
     func pillWidth(_ model: Model) -> CGFloat {
         if !model.hint.isEmpty { return (notch ? notchW + 220 : 320) + hintExtra(model.hint) }
         guard let t = model.top else { return notch ? notchW + 92 : Geo.pillMinW }
-        let n = model.items.values.filter { $0.state == t.state && (t.state != "done" || $0.unread) }.count
+        let n = pillCount(model, t)
         let working = model.items.values.filter { $0.state == "working" }.count
         let left = 14 + 5 + textWidth("\(n)", 12, .bold, mono: true)
         let age = t.state == "working" ? ago(t.startedAt) : t.state == "needs_you" ? "等待 \(ago(t.stateSince))" : ago(t.stateSince)
@@ -374,12 +379,59 @@ struct Geo: Equatable {
     func radius(_ m: Mode) -> CGFloat { m == .pill || m == .hidden ? (notch ? 12 : barH / 2) : 22 }
 }
 
+/// Active states always count; finished ones only while unread (matches the worker's counts).
+func pillCount(_ m: Model, _ t: Item) -> Int {
+    m.items.values.filter { $0.state == t.state && (t.state == "needs_you" || t.state == "working" || $0.unread) }.count
+}
+
 // MARK: - Views
 
 func stateColor(_ s: String) -> Color { Color(nsColor: tint(s)) }
+/// One stable, readable color per project/bot name so groups are easy to tell apart.
+let PROJECT_COLORS: [Color] = [
+    Color(red: 0.40, green: 0.75, blue: 1.00),
+    Color(red: 0.35, green: 0.85, blue: 0.75),
+    Color(red: 0.72, green: 0.60, blue: 1.00),
+    Color(red: 1.00, green: 0.55, blue: 0.78),
+    Color(red: 1.00, green: 0.82, blue: 0.40),
+    Color(red: 1.00, green: 0.62, blue: 0.35),
+    Color(red: 0.68, green: 0.88, blue: 0.45),
+    Color(red: 1.00, green: 0.48, blue: 0.48),
+]
+func projectColor(_ name: String) -> Color {
+    guard !name.isEmpty else { return .white }
+    var h = 7
+    for u in name.unicodeScalars { h = (h &* 31 &+ Int(u.value)) & 0x7fffffff }
+    return PROJECT_COLORS[h % PROJECT_COLORS.count]
+}
 /// SF Symbol for a state in the pill and peek; the list rows keep the text marks in SYMBOL.
 func stateSymbol(_ s: String) -> String {
     ["needs_you": "exclamationmark.circle.fill", "failed": "xmark.circle.fill", "done": "checkmark.circle.fill", "interrupted": "minus.circle.fill"][s] ?? "circle.dotted"
+}
+struct CalmKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var calmMotion: Bool { get { self[CalmKey.self] } set { self[CalmKey.self] = newValue } } }
+/// Spinning blue arc for a working task; holds still when Reduce Motion is on.
+struct Spinner: View {
+    let size: CGFloat
+    @Environment(\.calmMotion) private var reduceMotion
+    @State private var spin = false
+    var body: some View {
+        let line = max(1.4, size * 0.14)
+        let side = ceil(size * 1.15)
+        ZStack {
+            Circle().stroke(stateColor("working").opacity(0.22), lineWidth: line)
+            Circle().trim(from: 0, to: 0.72)
+                .stroke(stateColor("working"), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: side - line, height: side - line)
+        .frame(width: side, height: side)
+        .rotationEffect(.degrees(spin ? 360 : 0))
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { spin = true }
+        }
+    }
 }
 extension Text { func dim(_ o: Double = 0.6) -> Text { foregroundColor(.white.opacity(o)) } }
 
@@ -417,7 +469,7 @@ struct IslandView: View {
                 default: EmptyView()
                 }
                 mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, act: act).equatable() }
-                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, act: act) }
+                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
             .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: geo.notch))
@@ -425,6 +477,7 @@ struct IslandView: View {
         .frame(width: geo.canvasW, height: geo.maxH + 20, alignment: .top)
         .foregroundColor(.white)
         .environment(\.colorScheme, .dark)
+        .environment(\.calmMotion, m.reduceMotion)
     }
 
     var fade: AnyTransition { m.reduceMotion ? .opacity : .asymmetric(insertion: .modifier(active: Soft(on: true), identity: Soft(on: false)), removal: .opacity) }
@@ -448,15 +501,20 @@ struct IslandView: View {
     }
 
     func icon(_ s: String, _ id: String, size: CGFloat) -> some View {
-        Image(systemName: stateSymbol(s)).font(.system(size: size, weight: .semibold)).foregroundColor(stateColor(s))
-            .frame(width: ceil(size * 1.15), height: ceil(size * 1.15))
-            .matchedGeometryEffect(id: "icon-\(id)", in: ns, properties: .position, isSource: true)
+        Group {
+            if s == "working" { Spinner(size: size) }
+            else {
+                Image(systemName: stateSymbol(s)).font(.system(size: size, weight: .semibold)).foregroundColor(stateColor(s))
+                    .frame(width: ceil(size * 1.15), height: ceil(size * 1.15))
+            }
+        }
+        .matchedGeometryEffect(id: "icon-\(id)", in: ns, properties: .position, isSource: true)
     }
 
     // ---- pill: tight around the notch, icon and count on the left wing, age on the right; title too on a normal screen
     var pill: some View {
         let t = m.top
-        let n = t.map { top in m.items.values.filter { $0.state == top.state && (top.state != "done" || $0.unread) }.count } ?? 0
+        let n = t.map { pillCount(m, $0) } ?? 0
         let working = m.items.values.filter { $0.state == "working" }.count
         let width = geo.size(.pill, m).width
         return Group {
@@ -486,7 +544,7 @@ struct IslandView: View {
                         countText(n, t)
                         Text(t.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                             .matchedGeometryEffect(id: "title-\(t.id)", in: ns, properties: .position, isSource: true)
-                        if !t.group.isEmpty && !t.title.hasPrefix(t.group) { Text(t.group).font(.system(size: 10)).dim(0.5).lineLimit(1).fixedSize() }
+                        if !t.group.isEmpty && !t.title.hasPrefix(t.group) { Text(t.group).font(.system(size: 10)).foregroundColor(projectColor(t.group)).lineLimit(1).fixedSize() }
                         Spacer(minLength: 6)
                         ageText(t)
                         if working > 0 && t.state != "working" { workingMark(working) }
@@ -511,7 +569,7 @@ struct IslandView: View {
 
     func workingMark(_ working: Int) -> some View {
         HStack(spacing: 3) {
-            Image(systemName: "circle.dotted").font(.system(size: 9, weight: .semibold))
+            Spinner(size: 9)
             Text("\(working)").font(.system(size: 11, weight: .medium)).monospacedDigit()
         }.foregroundColor(.white.opacity(0.5)).fixedSize().help(countNoun("working", working))
     }
@@ -531,7 +589,7 @@ struct IslandView: View {
                     HStack(spacing: 6) {
                         Text(p.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                             .matchedGeometryEffect(id: "title-\(p.id)", in: ns, properties: .position, isSource: true)
-                        if !p.group.isEmpty && !p.title.hasPrefix(p.group) { Text(p.group).font(.system(size: 10)).dim().lineLimit(1).fixedSize() }
+                        if !p.group.isEmpty && !p.title.hasPrefix(p.group) { Text(p.group).font(.system(size: 10)).foregroundColor(projectColor(p.group)).lineLimit(1).fixedSize() }
                     }
                     Text(p.line).font(.system(size: 12)).dim(0.85).lineLimit(1)
                 }
@@ -566,20 +624,29 @@ struct RowView: View, Equatable {
     var on: Bool { hover.id == r.id }
     var body: some View {
         HStack(spacing: 8) {
-            Text(SYMBOL[r.state] ?? "•").font(.system(size: 14, weight: .bold)).foregroundColor(stateColor(r.state)).frame(width: 18)
+            Group {
+                if r.state == "working" { Spinner(size: 14) }
+                else { Text(SYMBOL[r.state] ?? "•").font(.system(size: 14, weight: .bold)).foregroundColor(stateColor(r.state)) }
+            }.frame(width: 18)
+            Group {
+                if let g = ["terminal": "terminal", "bot": "person.crop.circle", "orca": "square.stack.3d.up"][r.source] {
+                    Image(systemName: g).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.55))
+                        .help(["terminal": "终端会话", "bot": "Bot", "orca": "Orca"][r.source] ?? "")
+                }
+            }.frame(width: 14)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {
                     if r.isNew { Text("新").font(.system(size: 9, weight: .bold)).padding(.horizontal, 4).background(Capsule().fill(Color.orange)) }
-                    if let g = ["terminal": "terminal", "bot": "person.crop.circle", "orca": "square.stack.3d.up"][r.source] {
-                        Image(systemName: g).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.55))
-                            .help(["terminal": "终端会话", "bot": "Bot", "orca": "Orca"][r.source] ?? "")
-                    }
                     Text(r.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
                 }.frame(height: 18)
                 if !r.sub.isEmpty { Text(r.sub).font(.system(size: 11)).dim().lineLimit(1).frame(height: 16) }
                 if !r.detail.isEmpty { Text(r.detail).font(.system(size: 11)).dim(0.9).lineLimit(1).frame(height: 16) }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(r.status).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundColor(stateColor(r.state)).fixedSize()
+            let status = r.status.split(separator: " ", maxSplits: 1).map(String.init)
+            HStack(spacing: 4) {
+                Text(status.first ?? r.status).font(.system(size: 11, weight: .medium)).foregroundColor(stateColor(r.state))
+                if status.count > 1 { Text(status[1]).font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.45)) }
+            }.fixedSize()
             Text("↗").font(.system(size: 12, weight: .bold)).dim(0.8).frame(width: 22, height: 26).contentShape(Rectangle())
                 .opacity(on || selected ? 1 : 0).help(r.jump).onTapGesture { act("jump", ["id": r.id]) }
             if r.state != "working" {
@@ -676,14 +743,19 @@ struct ListView: View, Equatable {
         switch l.kind {
         case .row(let r): RowView(r: r, selected: selectedId == r.id, hover: hover, act: act).equatable()
             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: 24))))
-        case .section(let n): Text(n).font(.system(size: 10.5)).dim(0.5).lineLimit(1).padding(.leading, 16).frame(height: l.height, alignment: .center).transition(.opacity)
+        case .section(let n): Text(n).font(.system(size: 11, weight: .medium)).dim(0.72).lineLimit(1).padding(.leading, 50).frame(height: l.height, alignment: .center).transition(.opacity)
         case .group(let name, let key, let collapsed, let counts):
             HStack {
                 Text(collapsed ? "▸" : "▾").font(.system(size: 10)).dim(0.8)
-                Text(name).font(.system(size: 11.5, weight: .bold)).dim(0.85).lineLimit(1)
+                Image(systemName: groupMode == "bot" ? "person.crop.circle.fill" : "folder.fill")
+                    .font(.system(size: 10, weight: .semibold)).foregroundColor(projectColor(name))
+                Text(name).font(.system(size: 11.5, weight: .bold)).foregroundColor(projectColor(name)).lineLimit(1)
                 Spacer()
                 ForEach(counts) { c in
-                    Text("\(c.symbol)\(c.n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundColor(stateColor(c.id)).contentTransition(.numericText(value: Double(c.n))).help(countNoun(c.id, c.n))
+                    HStack(spacing: 2) {
+                        Text(SYMBOL[c.id] ?? "•").font(.system(size: 11, weight: .semibold)).foregroundColor(stateColor(c.id))
+                        Text("\(c.n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundColor(stateColor(c.id)).contentTransition(.numericText(value: Double(c.n)))
+                    }.help(countNoun(c.id, c.n))
                 }
             }.padding(.horizontal, 6).frame(height: l.height).contentShape(Rectangle())
                 .onTapGesture { act("toggle_group", ["key": key, "collapsed": !collapsed]) }.transition(.opacity)
@@ -692,7 +764,7 @@ struct ListView: View, Equatable {
 }
 
 struct SettingsView: View {
-    let allow: Bool, granted: Bool, confirming: Bool, hide: Bool
+    let allow: Bool, granted: Bool, confirming: Bool, hide: Bool, direct: Bool
     let act: (String, [String: Any]) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -736,6 +808,16 @@ struct SettingsView: View {
                     .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: hide ? 8 : -8)).contentShape(Rectangle())
                     .onTapGesture { act("toggle_capture", [:]) }
             }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("点击条目直接跳转").font(.system(size: 12.5, weight: .semibold))
+                    Text("开启后点击条目立即跳到 Orca；关闭时先打开详情再确认").font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                Capsule().fill(direct ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
+                    .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: direct ? 8 : -8)).contentShape(Rectangle())
+                    .onTapGesture { act("toggle_direct", [:]) }
+            }
             Spacer(minLength: 0)
             Text("其他设置：Orca 设置 → 插件 → Island for Orca → ⋯ → 详情").font(.system(size: 10.5)).dim(0.5)
         }.padding(.horizontal, 14).padding(.bottom, 12)
@@ -754,7 +836,8 @@ struct DetailView: View, Equatable {
                 Text("‹").font(.system(size: 20, weight: .semibold)).frame(width: 24, height: 24).contentShape(Rectangle()).onTapGesture { act("back", [:]) }
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 6) {
-                        Text(SYMBOL[state] ?? "•").font(.system(size: 13, weight: .bold)).foregroundColor(stateColor(state))
+                        if state == "working" { Spinner(size: 13) }
+                        else { Text(SYMBOL[state] ?? "•").font(.system(size: 13, weight: .bold)).foregroundColor(stateColor(state)) }
                         Text(d.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
                     }.frame(height: lay.title)
                     Text(d.source).font(.system(size: 11)).dim().lineLimit(1).frame(height: 16)
@@ -1188,9 +1271,17 @@ final class Island: NSObject, NSMenuDelegate {
             withAnimation(Motion.expand) { model.confirmAnswer = false }
             emit(["type": "setting", "key": "allowAnswer", "value": true, "confirmed": true])
         case "toggle_capture": emit(["type": "setting", "key": "hideFromCapture", "value": !model.hideFromCapture])
+        case "toggle_direct": emit(["type": "setting", "key": "directJump", "value": !model.directJump])
         case "cancel_answer": withAnimation(Motion.expand) { model.confirmAnswer = false }
         case "open":
             guard let id = d["id"] as? String, let it = model.items[id] else { return }
+            if model.directJump {
+                // Setting on: a click jumps at once instead of opening the detail for confirmation.
+                activateOrca()
+                emit(["type": "clicked", "action": "jump", "id": id])
+                close()
+                return
+            }
             // Shown at once with what is known; the worker fills in the question and options.
             var x = Detail(); x.id = id; x.title = it.title; x.source = [it.group, it.sub].filter { !$0.isEmpty }.joined(separator: " · ")
             x.question = it.detail ?? ""; x.primary = it.jump
@@ -1369,6 +1460,7 @@ final class Island: NSObject, NSMenuDelegate {
             let hide = config["hideFromCapture"] as? Bool ?? true
             for p in screens { p.panel.sharingType = hide ? .none : .readOnly }
             model.hideFromCapture = hide
+            model.directJump = (config["directJump"] as? Bool) ?? true
             registerHotkey()
             if type == "hello" { reportPresence(force: true) }
         case "upsert":
@@ -1452,9 +1544,9 @@ final class Island: NSObject, NSMenuDelegate {
         case "debug_key": key(UInt32((m["key"] as? Int) ?? 0))
         case "debug_state":
             emit(["type": "state", "mode": "\(model.mode)", "content": "\(model.contentMode)", "peek": model.peek?.id ?? "", "detail": model.detail.id, "status": model.status, "selected": model.selected, "awayBadge": model.awayBadge, "sumTitle": model.sumTitle, "sumLines": model.sumLines, "locked": sessionLocked(), "peekText": model.peekText, "sharing": screens.first.map { $0.panel.sharingType == .none ? "none" : "readOnly" } ?? "", "hover": model.hoverScreen,
-                  "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
+                  "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "top": model.top?.id ?? "", "topState": model.top?.state ?? "", "topCount": model.top.map { pillCount(model, $0) } ?? 0, "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
                   "lines": model.lines.map { l -> String in switch l.kind { case .row(let r): return "r:" + r.id; case .section(let n): return "s:" + n; case .group(let n, _, _, let c): return "g:" + n + "|" + c.map { "\($0.symbol)\($0.n)" }.joined() } }, "hotkey": hotKeys[1] != nil, "navKeys": hotKeys.keys.filter { $0 > 1 }.count, "statusItem": statusItem != nil,
-                  "panels": screens.map { ["notch": $0.geo.notch, "visible": $0.panel.isVisible, "key": $0.panel.isKeyWindow, "canKey": $0.panel.canBecomeKey, "clickThrough": $0.panel.ignoresMouseEvents,
+                  "panels": screens.map { ["notch": $0.geo.notch, "barH": $0.geo.barH, "visible": $0.panel.isVisible, "key": $0.panel.isKeyWindow, "canKey": $0.panel.canBecomeKey, "clickThrough": $0.panel.ignoresMouseEvents,
                                            "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "screen": $0.screen.localizedName] }])
         case "record": // demo frames: the island's own view, never the screen
             // SwiftUI animates on the real clock, so the shape is sampled at a steady pace: each frame

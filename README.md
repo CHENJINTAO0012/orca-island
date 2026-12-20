@@ -112,7 +112,15 @@ The plugin also installs on Windows and Linux, with fewer features: see [Platfor
 Install Island for Orca from the Orca plugin directory, or from the command line:
 
 ```sh
-orca plugin install Leo-Ni88/orca-island
+orca plugin install houpe/orca-island
+```
+
+Or clone and install the local folder:
+
+```sh
+git clone https://github.com/houpe/orca-island.git
+cd orca-island
+orca plugin install .
 ```
 
 Orca shows the access the plugin asks for (see [SECURITY.md](SECURITY.md)) and asks you to approve it.
@@ -172,7 +180,7 @@ Everything stays on your Mac:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md) and the [roadmap](docs/roadmap.md). Issues labelled [good first issue](https://github.com/Leo-Ni88/orca-island/labels/good%20first%20issue) are a good place to start.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md) and the [roadmap](docs/roadmap.md). Issues labelled [good first issue](https://github.com/houpe/orca-island/labels/good%20first%20issue) are a good place to start.
 
 ## License
 
@@ -239,7 +247,15 @@ Windows 和 Linux 上也能安装，但功能较少，见[平台支持](#平台�
 在 Orca 插件目录里安装，或在命令行运行：
 
 ```sh
-orca plugin install Leo-Ni88/orca-island
+orca plugin install houpe/orca-island
+```
+
+也可以克隆仓库后安装本地目录：
+
+```sh
+git clone https://github.com/houpe/orca-island.git
+cd orca-island
+orca plugin install .
 ```
 
 Orca 会列出插件需要的权限（见 [SECURITY.md](SECURITY.md)），由你确认后才会启用。
@@ -280,6 +296,7 @@ Windows 和 Linux 尚未测试。从代码看：
 | 显示 Orca 的待你决定 | 开 | 通过 `orca` 命令行读取 bot 问题、插件授权、失败的自动化、编排关卡 |
 | 命令行工具 orca 的路径 | 空 | 留空时使用 Orca.app 自带的 |
 | 记录事件 | 关 | 把原始的 agent 和工作区事件存入插件存储，用于报告问题 |
+| 点击条目直接跳转 | **开** | 打开时点击条目立即跳到 Orca；关闭时先打开详情，再点「去 Orca」确认 |
 | 允许在 Island 中直接回答 | **关** | 开启时还需要在小岛的 ⚙ 里确认 |
 
 #### 外接屏幕上看不到小岛
@@ -299,7 +316,7 @@ Windows 和 Linux 尚未测试。从代码看：
 
 ### 参与开发
 
-见 [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/architecture.md](docs/architecture.md) 和 [路线图](docs/roadmap.md)。可以从标记为 [good first issue](https://github.com/Leo-Ni88/orca-island/labels/good%20first%20issue) 的 issue 开始。
+见 [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/architecture.md](docs/architecture.md) 和 [路线图](docs/roadmap.md)。可以从标记为 [good first issue](https://github.com/houpe/orca-island/labels/good%20first%20issue) 的 issue 开始。
 
 ### 许可证
 

@@ -405,6 +405,14 @@ describe('detail view and answering', () => {
     await w.worker.request('island.helperMsg' as never, { type: 'setting', key: 'hideFromCapture', value: false } as never)
     assert.equal(w.host.data().settings.hideFromCapture, false)
   })
+  test('direct jump switch: writable from the island, no confirm', async () => {
+    const w = await up()
+    const send = (m: Record<string, unknown>) => w.worker.request('island.helperMsg' as never, m as never)
+    await send({ type: 'setting', key: 'directJump', value: false })
+    assert.equal(w.host.data().settings.directJump, false)
+    await send({ type: 'setting', key: 'directJump', value: true })
+    assert.equal(w.host.data().settings.directJump, true)
+  })
   test('closing a terminal in the focused workspace clears its prompt from the island', async () => {
     const w = await up()
     await w.worker.emit('workspace.changed', { context: { workspaceId: 'identity:ws', branch: 'main', displayName: 'ws', terminals: [{ id: 't9' }, { id: 'tx' }] } })
@@ -437,7 +445,7 @@ afterEach(() => onExit.splice(0).forEach((f) => f()))
 const bin = resolve(import.meta.dirname, '../helper/bin/island-helper')
 test('real helper, off-screen: the list opens only on a click, one item per peek, focus only for the answer input', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
   const msgs: HelperMsg[] = []
-  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-ui.lock` }, config: () => ({ hotkey: false }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-ui.lock` }, config: () => ({ hotkey: false, directJump: false }), log: () => {}, onMessage: (m) => msgs.push(m) })
   const until = async (f: () => boolean) => {
     for (let i = 0; i < 300 && !f(); i++) await tick(20)
     assert.ok(f(), JSON.stringify(msgs.at(-1)))
@@ -524,6 +532,31 @@ test('real helper, off-screen: the list opens only on a click, one item per peek
   b.send({ type: 'config', config: { hideFromCapture: false } })
   assert.equal((await state()).sharing, 'readOnly', 'capture switch applies live')
   assert.ok(!msgs.some((m) => m.type === 'error'))
+  b.stop()
+})
+
+test('real helper: a seen finished row does not outrank working rows in the pill', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-seen.lock` }, config: () => ({ hotkey: false }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  const until = async (f: () => boolean) => {
+    for (let i = 0; i < 300 && !f(); i++) await tick(20)
+    assert.ok(f(), JSON.stringify(msgs.at(-1)))
+  }
+  const state = async (): Promise<any> => {
+    const n = msgs.length
+    b.send({ type: 'debug_state' })
+    await until(() => msgs.slice(n).some((m) => m.type === 'state'))
+    return msgs.slice(n).find((m) => m.type === 'state')
+  }
+  onExit.push(() => b.stop())
+  b.start()
+  await until(() => msgs.some((m) => m.type === 'ready'))
+  const now = Date.now()
+  b.send({ type: 'upsert', item: { id: 'd1', title: 'done row', state: 'done', unread: false, startedAt: now - 600_000, stateSince: now - 300_000 } })
+  b.send({ type: 'upsert', item: { id: 'w1', title: 'w1', state: 'working', unread: false, startedAt: now - 120_000, stateSince: now - 120_000 } })
+  b.send({ type: 'upsert', item: { id: 'w2', title: 'w2', state: 'working', unread: false, startedAt: now - 60_000, stateSince: now - 60_000 } })
+  const s = await state()
+  assert.deepEqual([s.top, s.topState, s.topCount], ['w1', 'working', 2])
   b.stop()
 })
 
@@ -662,6 +695,48 @@ test('real helper: ↗ in the open list, then the tab hint: the list closes and 
   b.stop()
 })
 
+test('real helper: a working indicator rotates between snapshots', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-spin.lock` }, config: () => ({ hotkey: false }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  b.send({ type: 'upsert', item: { id: 'w', title: 'w', state: 'working', startedAt: Date.now() } })
+  const snap = async (name: string): Promise<string> => {
+    const path = `/tmp/orca-island-test-${process.pid}-spin-${name}.png`
+    const n = msgs.length
+    b.send({ type: 'snap', path })
+    for (let i = 0; i < 100 && !msgs.slice(n).some((m) => m.type === 'snapped'); i++) await tick(20)
+    return readFileSync(path).toString('base64')
+  }
+  await tick(300)
+  const a = await snap('a')
+  await tick(420)
+  const c = await snap('b')
+  assert.notEqual(a, c)
+  b.stop()
+})
+
+test('real helper: direct jump setting jumps on row click instead of opening the detail', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-direct.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  b.send({ type: 'upsert', item: { id: 'a', title: 'a', state: 'needs_you' } })
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
+  await tick(400)
+  b.send({ type: 'debug_act', action: 'open', data: { id: 'a' } })
+  await tick(100)
+  const click = msgs.filter((m) => m.type === 'clicked').at(-1)
+  assert.deepEqual([click?.action, click?.id], ['jump', 'a'])
+  b.send({ type: 'debug_state' })
+  for (let i = 0; i < 100 && !msgs.some((m) => m.type === 'state'); i++) await tick(20)
+  const s = msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string }
+  assert.equal(s.mode, 'pill', 'list closes after a direct jump')
+  b.stop()
+})
+
 test('real helper: clicking the summary opens the list at the first new row', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
   const msgs: HelperMsg[] = []
   const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-sum.lock` }, config: () => ({ hotkey: false, debugAwayNow: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
@@ -709,11 +784,13 @@ test('real helper: the ⏻ and ⚙ header icons are the same optical size', { sk
   const n = msgs.length
   b.send({ type: 'debug_state' })
   for (let i = 0; i < 100 && !msgs.slice(n).some((m) => m.type === 'state'); i++) await tick(20)
-  const st = msgs.slice(n).find((m) => m.type === 'state') as { panels: { frame: string; w: number }[] }
+  const st = msgs.slice(n).find((m) => m.type === 'state') as { panels: { frame: string; w: number; barH: number }[] }
   const canvas = Number(/\{\{[-\d.]+, [-\d.]+\}, \{([\d.]+),/.exec(st.panels[0].frame)![1])
   const right = (canvas + st.panels[0].w) / 2 - 8 - 14
-  const gear = await ink([right - 26, 20, right, 52])
-  const power = await ink([right - 54, 20, right - 26, 52])
+  // The list header starts below the island's own bar (taller on a notch screen, where "收起" would enter the box).
+  const top = st.panels[0].barH + 2
+  const gear = await ink([right - 26, top, right, top + 26])
+  const power = await ink([right - 54, top, right - 26, top + 26])
   assert.ok(gear.length && power.length, `both drawn (${gear} / ${power})`)
   const h = (r: number[]) => r[3] - r[1]
   assert.ok(Math.abs(h(gear) - h(power)) <= 1, `ink heights ${h(power)} vs ${h(gear)} pt`)

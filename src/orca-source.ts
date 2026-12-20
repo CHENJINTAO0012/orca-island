@@ -37,6 +37,7 @@ export type PsAgent = {
   orcaSessionId?: string | null
   parentPaneKey?: string | null
   state: 'working' | 'blocked' | 'waiting' | 'done'
+  stateStartedAt?: number
   agentType?: string | null
   prompt?: string | null
   taskTitle?: string | null
