@@ -140,7 +140,8 @@ export const DEFAULT_CONFIG: Config = {
   realertMs: 3 * 60_000,
   maxRealerts: 1,
   soundMinIntervalMs: 10_000,
-  staleWorkingMs: 20 * 60_000,
+  // How long a silent running row waits before Orca is asked whether it is still alive; a wrong removal is undone by the next `worktree ps`.
+  staleWorkingMs: 3 * 60_000,
   peekMs: { p0: 7000, p1: 6000, p2: 4000 },
   sounds: true,
   preset: 'standard'
@@ -853,11 +854,11 @@ export class SessionStore {
   }
 
   /** Removes stale working items whose session agents.list no longer reports. Never touches needs_you or unread. */
-  reconcile(workspaceListId: string, presentSessionIds: Set<string>): string[] {
+  reconcile(workspaceListId: string, present: Set<string>): string[] {
     const removed: string[] = []
     for (const it of this.staleWorking()) {
       if (it.workspaceListId !== workspaceListId) continue
-      if ((it.sessionId && presentSessionIds.has(it.sessionId)) || (it.terminalId && presentSessionIds.has(it.terminalId))) continue
+      if ((it.sessionId && present.has(it.sessionId)) || (it.terminalId && present.has(it.terminalId)) || (it.paneKey && present.has(it.paneKey))) continue
       this.drop(it.id)
       removed.push(it.id)
     }

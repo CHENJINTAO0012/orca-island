@@ -262,6 +262,14 @@ describe('names and groups', () => {
     assert.equal(d2.place('structured-agent-session-aaaaaaaa-0000-4000-8000-000000000009:t')?.name, 'alpha · 汇总 run 2')
     assert.equal(fallbackName({ title: 'Agent', agent: 'claude' }), 'claude 会话')
   })
+  test('isLive follows worktree ps', () => {
+    const d = new Directory()
+    d.update({ worktrees: [{ worktreeId: 'identity:wt', agents: [{ paneKey: 'tab-1:leaf-1', state: 'working' }] }] })
+    assert.equal(d.isLive('tab-1:leaf-1'), true)
+    assert.equal(d.isLive('tab-2:leaf-2'), false)
+    d.update({ worktrees: [{ worktreeId: 'identity:wt', agents: [{ paneKey: 'tab-1:leaf-1', state: 'done' }] }] })
+    assert.equal(d.isLive('tab-1:leaf-1'), false)
+  })
   test('worker secondary line names its bot and a short branch', () => {
     assert.equal(secondary(mk(WORKER)), 'claude · feature / me/feature · 由 alpha 派出')
     assert.equal(secondary(mk('tab-9:pane-9')), 'claude · main / main')

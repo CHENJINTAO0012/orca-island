@@ -299,6 +299,25 @@ describe('acceptance', () => {
     assert.deepEqual(h.store.reconcile('identity:ws', new Set()), ['p:pk-1'], 'gone from agents.list: removed')
   })
 
+  test('a stale working row with no ids at all stays while its pane key is listed', () => {
+    const h = setup()
+    h.store.seed({ workspaceId: null, workspaceListId: 'identity:ws', paneKey: 'tab-1:leaf-1', state: 'working', receivedAt: h.clock.t, mainAgent: { state: 'working', stateStartedAt: h.clock.t } })
+    h.clock.advance(21 * 60_000)
+    assert.equal(h.store.staleWorking().length, 1)
+    assert.deepEqual(h.store.reconcile('identity:ws', new Set(['tab-1:leaf-1'])), [], 'its pane is still listed: nothing to remove')
+    assert.deepEqual(h.store.reconcile('identity:ws', new Set()), ['p:tab-1:leaf-1'], 'pane gone: removed')
+  })
+
+  test('a row dropped by reconciliation comes back when worktree ps lists its pane again', () => {
+    const h = setup()
+    const seed = () => h.store.seed({ workspaceId: null, workspaceListId: 'identity:ws', paneKey: 'tab-1:leaf-1', state: 'working', receivedAt: h.clock.t, mainAgent: { state: 'working', stateStartedAt: h.clock.t } })
+    seed()
+    h.clock.advance(21 * 60_000)
+    assert.deepEqual(h.store.reconcile('identity:ws', new Set()), ['p:tab-1:leaf-1'])
+    seed() // the next `worktree ps` still reports the pane as working
+    assert.equal(h.items.get('p:tab-1:leaf-1')?.state, 'working')
+  })
+
   test('markRead removes finished items, keeps needs_you but stops its re-alert', () => {
     const h = setup()
     turn(h, 'a', 30_000)

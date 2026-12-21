@@ -511,8 +511,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         for (const [name, icon] of d.icons) projectIcons.set(name, icon)
         pushGroups()
       }
-      if (d.worktrees && !seeded) {
+      if (d.worktrees) {
         seeded = true
+        // Every refresh re-seeds: a row dropped by mistake, or never seen, comes back within a minute.
         seedFromPs(d.worktrees)
       }
       for (const i of store.items()) applyPlace(i)
@@ -951,6 +952,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         // Rows seeded from `worktree ps` have no session id yet: their terminal id is what agents.list can match.
         const present = new Set<string>()
         for (const a of r.agents) if (a.state !== 'done') for (const id of [a.sessionId, a.terminalId]) if (id) present.add(id)
+        // A pane seeded from `worktree ps` may carry no ids at all: `worktree ps` itself still lists it as running.
+        for (const it of stale) if (it.workspaceListId === ws && !it.sessionId && !it.terminalId && dir.isLive(it.paneKey)) present.add(it.paneKey)
         const removed = store.reconcile(ws, present)
         if (removed.length) orca.log(`reconcile ${ws}: removed ${removed.length} stale`)
       } catch {

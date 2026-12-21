@@ -67,6 +67,12 @@ export class Directory {
     return this.panes.has(paneKey)
   }
 
+  /** Is `worktree ps` still listing this pane as running? */
+  isLive(paneKey: string): boolean {
+    const a = this.panes.get(paneKey)?.agent
+    return !!a && a.state !== 'done'
+  }
+
   agents(): { agent: PsAgent; wt: PsWorktree }[] {
     return [...this.panes.values()]
   }
