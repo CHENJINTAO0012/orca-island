@@ -436,9 +436,15 @@ func stateSymbol(_ s: String) -> String {
 struct CalmKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues { var calmMotion: Bool { get { self[CalmKey.self] } set { self[CalmKey.self] = newValue } } }
 /// Spinning blue arc for a working task; holds still when Reduce Motion is on.
+/// Whether the view is on screen. The list and the detail stay mounted while hidden; their spinners
+/// must stand still then (animating them kept a core busy and the WindowServer redrawing).
+struct ShownKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues { var spinnerOn: Bool { get { self[ShownKey.self] } set { self[ShownKey.self] = newValue } } }
+
 struct Spinner: View {
     let size: CGFloat
     @Environment(\.calmMotion) private var reduceMotion
+    @Environment(\.spinnerOn) private var shown
     @State private var spin = false
     var body: some View {
         let line = max(1.4, size * 0.14)
@@ -452,10 +458,12 @@ struct Spinner: View {
         .frame(width: side - line, height: side - line)
         .frame(width: side, height: side)
         .rotationEffect(.degrees(spin ? 360 : 0))
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { spin = true }
-        }
+        .onChange(of: shown, initial: true) { _, on in run(on && !reduceMotion) }
+        .onChange(of: reduceMotion) { _, calm in run(shown && !calm) }
+    }
+    private func run(_ on: Bool) {
+        spin = false
+        if on { withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { spin = true } }
     }
 }
 extension Text { func dim(_ o: Double = 0.6) -> Text { foregroundColor(.white.opacity(o)) } }
@@ -516,6 +524,7 @@ struct IslandView: View {
         return VStack(spacing: 0) { openBar; v() }
             .frame(width: geo.openWidth, height: geo.maxH, alignment: .top)
             .modifier(Soft(on: !on, plain: m.reduceMotion))
+            .environment(\.spinnerOn, on)
             .allowsHitTesting(on).accessibilityHidden(!on)
     }
 
@@ -898,25 +907,49 @@ struct SwitchRow: View {
     }
 }
 
-/// One setting with a few choices, picked from a menu.
+/// One setting with a few choices: a capsule that opens its own small list, so it looks like the other controls
+/// and needs no system menu, which does not pop out of this panel.
 struct ChoiceRow: View {
     let title: String, text: String, value: String, options: [(String, String)]
     let pick: (String) -> Void
+    @State private var open = env["ISLAND_DROPDOWN_OPEN"] != nil // screenshots only
+    /// Wide enough for the longest option: 「自动 + 菜单栏图标」 does not fit in 96.
+    private var boxW: CGFloat {
+        let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        let longest = options.map { ($0.1 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return ceil(max(96, longest + 18 + 14))
+    }
     var body: some View {
         HStack(alignment: .top) {
             RowLabel(title: title, text: text)
             Spacer(minLength: 12)
-            Menu {
-                ForEach(options, id: \.0) { o in Button(o.1) { pick(o.0) } }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(options.first { $0.0 == value }?.1 ?? value).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.6))
-                }
-                .padding(.horizontal, 9).frame(height: 24).background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.1))).contentShape(Rectangle())
+            HStack(spacing: 5) {
+                Text(options.first { $0.0 == value }?.1 ?? value).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.6))
             }
-            .menuStyle(.borderlessButton).fixedSize()
+            .padding(.horizontal, 9).frame(width: boxW, alignment: .center).frame(height: 24).background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(open ? 0.18 : 0.1))).contentShape(Rectangle())
+            .onTapGesture { open.toggle() }
+            .overlay(alignment: .topTrailing) {
+                if open {
+                    VStack(spacing: 0) {
+                        ForEach(options, id: \.0) { o in
+                            HStack {
+                                Text(o.1)
+                                Spacer(minLength: 8)
+                                if o.0 == value { Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)) }
+                            }
+                            .font(.system(size: 11.5, weight: o.0 == value ? .semibold : .regular)).foregroundColor(.white.opacity(o.0 == value ? 1 : 0.75))
+                            .padding(.horizontal, 9).frame(height: 24).contentShape(Rectangle())
+                            .onTapGesture { open = false; pick(o.0) }
+                        }
+                    }
+                    .frame(width: boxW).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.18)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.14), lineWidth: 1))
+                    .offset(y: 27)
+                }
+            }
         }
+        .zIndex(open ? 1 : 0)
     }
 }
 
@@ -956,6 +989,8 @@ struct SettingsView: View {
     private func set(_ key: String, _ value: Any) { act("set_pref", ["key": key, "value": value]) }
     var body: some View {
         // Scrolls: on a short screen the rows below still have to be reachable.
+        // Scrolls: on a short screen the rows below still have to be reachable. The list of choices
+        // a dropdown opens is an overlay, so it is not cut by this scroll view's rows.
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
@@ -1025,9 +1060,9 @@ struct SettingsView: View {
                         .onChange(of: editingId) { _, id in if let id { focus = id } }
                     }
                 }
-                Text("「Island 程序」和总开关在 Orca 设置 → 插件 → Island for Orca → 详情").font(.system(size: 10.5)).dim(0.5).padding(.bottom, 4)
-            }
-        }.padding(.horizontal, 14)
+                Text("「Island 程序」和总开关在 Orca 设置 → 插件 → Island for Orca → 详情").font(.system(size: 10.5)).dim(0.5)
+            }.padding(.top, 6).padding(.bottom, 16)
+        }.padding(.horizontal, 14).scrollIndicators(.visible)
     }
 }
 

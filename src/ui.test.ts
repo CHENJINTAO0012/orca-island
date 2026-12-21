@@ -692,6 +692,7 @@ test('real helper: clearing finished rows leaves no empty group header and recou
   b.send({ type: 'groups', mode: 'project', groups: [g('web-app', ['q', 'd1'], { needs_you: 1, done: 1 }), g('api-server', ['d2'], { done: 1 }), g('mobile-app', ['f'], { failed: 1 })] })
   b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
   await tick(400)
+  for (let i = 0; i < 50 && (await lines()).length === 0; i++) await tick(100) // rows are laid out off the main thread: slow on a busy machine
   assert.deepEqual(await lines(), ['g:web-app|!1✓1', 'r:q', 'r:d1', 'g:api-server|✓1', 'r:d2', 'g:mobile-app|✗1', 'r:f'])
   b.send({ type: 'debug_act', action: 'clear_finished', data: {} })
   await tick(800) // the staggered collapse; the worker's new groups are not sent here on purpose

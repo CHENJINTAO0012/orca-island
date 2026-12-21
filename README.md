@@ -93,7 +93,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 胶囊中间空着的那一段是刘海。右图是鼠标放在小岛上时的描边，静止时描边细到几乎看不见。
 
-相对上游（`0f4bf02`）一共改了 19 个文本文件和 13 张图片、约 +1550 / −320 行，其中小岛本体 `helper/island.swift` 约 650 行。下面是完整清单。
+相对上游（`0f4bf02`）一共改了 14 个文本文件和 18 张图片、约 +1580 / −320 行，其中小岛本体 `helper/island.swift` 约 690 行。下面是完整清单。
 
 **收起状态**
 
@@ -347,7 +347,7 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 
 The black gap in the middle of the pill is the notch. The picture on the right shows the outline while the pointer is on the island; at rest the outline is a hairline you can barely see.
 
-Against upstream (`0f4bf02`) this fork changes 19 text files and 13 images, about +1550 / −320 lines; roughly 650 of them are in the island itself (`helper/island.swift`). Full list below.
+Against upstream (`0f4bf02`) this fork changes 14 text files and 18 images, about +1580 / −320 lines; roughly 690 of them are in the island itself (`helper/island.swift`). Full list below.
 
 **Collapsed pill**
 
