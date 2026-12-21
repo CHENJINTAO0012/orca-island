@@ -138,6 +138,15 @@ func label(_ state: String) -> String {
 // MARK: - Row models and text measurement (built off the main thread)
 
 struct RowVM: Equatable { var id, state, title, sub, detail, status, jump: String; var source = ""; var isNew, unread: Bool; var height: CGFloat }
+/// A session that finished: the 已完成 tab, newest first.
+struct HistoryRow: Equatable { var id, state, title, sub, status: String }
+func parseHistory(_ d: [String: Any]) -> HistoryRow? {
+    guard let id = d["id"] as? String, let title = d["title"] as? String else { return nil }
+    let state = (d["state"] as? String) ?? "done"
+    let sub = [(d["agent"] as? String), (d["project"] as? String), (d["workspace"] as? String)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    let at = (d["finishedAt"] as? Double) ?? Date().timeIntervalSince1970 * 1000
+    return HistoryRow(id: id, state: state, title: title, sub: sub, status: "\(label(state)) \(ago(at))")
+}
 struct CountVM: Equatable, Identifiable { var id, symbol: String; var n: Int }
 struct LineVM: Equatable, Identifiable {
     enum Kind: Equatable { case group(String, String, Bool, [CountVM], String?, String?), section(String), row(RowVM) }
@@ -161,6 +170,12 @@ final class Builder {
         let h: CGFloat = 12 + 18 + (it.sub.isEmpty ? 0 : 16) + (detail.isEmpty ? 0 : 16) + 4
         return LineVM(id: "r:" + it.id, height: h, kind: .row(RowVM(id: it.id, state: it.state, title: it.reply ? "\(it.title) 回复了" : it.title, sub: it.sub, detail: detail,
             status: "\(label(it.state)) \(ago(it.state == "working" ? it.startedAt : it.stateSince))", jump: it.jump, source: it.source, isNew: it.isNew, unread: it.unread, height: h)))
+    }
+    static func historyLines(_ rows: [HistoryRow]) -> [LineVM] {
+        rows.map { h in
+            let height: CGFloat = 12 + 18 + (h.sub.isEmpty ? 0 : 16) + 4
+            return LineVM(id: "h:" + h.id, height: height, kind: .row(RowVM(id: h.id, state: h.state, title: h.title, sub: h.sub, detail: "", status: h.status, jump: "跳到 Orca", source: "", isNew: false, unread: false, height: height)))
+        }
     }
     private static func lines(_ items: [String: Item], _ groups: [IslandGroup]) -> [LineVM] {
         var out: [LineVM] = [], known = Set<String>()
@@ -230,6 +245,8 @@ final class Model: ObservableObject {
     @Published var contentMode: Mode = .hidden
     @Published var items: [String: Item] = [:]
     @Published var groups: [IslandGroup] = []
+    /// Finished sessions for the 已完成 tab (newest first), sent by the worker.
+    @Published var history: [HistoryRow] = []
     @Published var groupMode = "project"
     @Published var peek: Item?
     @Published var peekMore = 0
@@ -477,7 +494,7 @@ struct IslandView: View {
                 case .peek: peekView.frame(width: geo.size(.peek, m).width).transition(fade)
                 default: EmptyView()
                 }
-                mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, editingId: m.editingId, draft: $m.draft, act: act).equatable() }
+                mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.groupMode == "done" ? m.history.count : m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, editingId: m.editingId, draft: $m.draft, act: act).equatable() }
                 mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, idle: m.idleVisible, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
@@ -576,7 +593,7 @@ struct IslandView: View {
             }
         }
         .frame(width: width, height: geo.barH)
-        .contentShape(Rectangle()).onTapGesture { act(m.items.isEmpty ? "settings" : "pill", ["screen": screen]) }
+        .contentShape(Rectangle()).onTapGesture { act(m.items.isEmpty ? (m.history.isEmpty ? "settings" : "pill") : "pill", ["screen": screen]) }
     }
 
     func countText(_ n: Int, _ t: Item) -> some View {
@@ -740,7 +757,7 @@ struct ListView: View, Equatable {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                ForEach([("项目", "project"), ("Bot", "bot")], id: \.1) { name, k in
+                ForEach([("项目", "project"), ("Bot", "bot"), ("已完成", "done")], id: \.1) { name, k in
                     Text(name).font(.system(size: 11, weight: groupMode == k ? .semibold : .regular)).frame(width: 58, height: 22)
                         .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(groupMode == k ? 0.22 : 0.06)))
                         .contentShape(Rectangle()).onTapGesture { act("set_mode", ["mode": k]) }
@@ -762,7 +779,10 @@ struct ListView: View, Equatable {
             }
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) { ForEach(lines) { line($0) } }.padding(.horizontal, 8)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(lines) { line($0) }
+                        if lines.isEmpty && groupMode == "done" { Text("最近没有完成的会话").font(.system(size: 11.5)).dim(0.6).frame(maxWidth: .infinity, minHeight: 72) }
+                    }.padding(.horizontal, 8)
                 }
                 .frame(height: viewport)
                 .onChange(of: selectedId) { id in if let id = id { proxy.scrollTo("r:" + id) } }
@@ -1162,7 +1182,7 @@ final class Island: NSObject, NSMenuDelegate {
             buildQueued = false
             buildSeq += 1
             let seq = buildSeq
-            builder.lines(items: model.items, groups: model.groups) { [self] l in
+            let apply: ([LineVM]) -> Void = { [self] l in
                 guard seq == buildSeq, l != model.lines else { return }
                 // Animated only where it can be seen; a hidden list just takes the new rows.
                 withAnimation(isOpen && !model.reduceMotion ? Motion.expand : nil) {
@@ -1170,6 +1190,8 @@ final class Island: NSObject, NSMenuDelegate {
                     model.listH = l.reduce(0) { $0 + $1.height }
                 }
             }
+            if model.groupMode == "done" { apply(Builder.historyLines(model.history)) }
+            else { builder.lines(items: model.items, groups: model.groups, done: apply) }
         }
     }
 
@@ -1433,6 +1455,7 @@ final class Island: NSObject, NSMenuDelegate {
         case "snooze": emit(["type": "clicked", "action": "snooze", "minutes": 30])
         case "set_mode":
             withAnimation(Motion.expand) { model.groupMode = (d["mode"] as? String) ?? "project" }
+            rebuildLines()
             emit(["type": "clicked", "action": a].merging(d) { $1 })
         default: emit(["type": "clicked", "action": a].merging(d) { $1 })
         }
@@ -1619,8 +1642,12 @@ final class Island: NSObject, NSMenuDelegate {
             refresh()
         case "groups":
             let g = ((m["groups"] as? [[String: Any]]) ?? []).compactMap(parseGroup)
-            if g != model.groups { model.groups = g; rebuildLines() }
-            if let x = m["mode"] as? String, x != model.groupMode { model.groupMode = x }
+            let modeChanged = (m["mode"] as? String).map { $0 != model.groupMode } ?? false
+            if modeChanged, let x = m["mode"] as? String { model.groupMode = x }
+            if g != model.groups { model.groups = g; rebuildLines() } else if modeChanged { rebuildLines() }
+        case "history":
+            let rows = ((m["rows"] as? [[String: Any]]) ?? []).compactMap(parseHistory)
+            if rows != model.history { model.history = rows; rebuildLines() }
         case "peek":
             if let s = m["sound"] as? String, !s.isEmpty, !OFFSCREEN { NSSound(named: NSSound.Name(s))?.play() }
             let ttl = (m["ttlMs"] as? Double) ?? 0

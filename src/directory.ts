@@ -2,7 +2,7 @@
 import { firstLine, type Bot, type Chat, type PsAgent, type PsWorktree } from './orca-source'
 import type { Item } from './state'
 
-export type GroupMode = 'project' | 'bot'
+export type GroupMode = 'project' | 'bot' | 'done'
 export const MINE = '我的会话'
 
 export type Place = {

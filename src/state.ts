@@ -72,6 +72,18 @@ export type Item = {
   realerts: number
 }
 
+/** A session that finished: the 已完成 tab of the island, for a day. */
+export type HistoryRow = {
+  id: string
+  title: string
+  name?: string
+  project?: string
+  workspace?: string
+  agent?: string
+  state: Display
+  finishedAt: number
+}
+
 export type ExternalEntry = {
   id: string
   kind: NonNullable<Item['kind']>
@@ -205,6 +217,9 @@ export class SessionStore {
   /** Last known terminalId/title per paneKey (frames often drop them). */
   private paneInfo = new Map<string, { terminalId?: string; title?: string }>()
   private alertBuf: { id: string; display: Display; reason: 'new' | 'realert' }[] = []
+  private finishedLog: HistoryRow[] = []
+  static readonly HISTORY_MS = 24 * 3600_000
+  static readonly HISTORY_MAX = 50
   private aggTimer: unknown
   private lastSoundAt = -Infinity
   config: Config
@@ -371,6 +386,7 @@ export class SessionStore {
     s.unread = true
     s.realerts = 0
     this.setState(s, display, startedAt)
+    if (FINISHED.has(display)) this.rememberFinished(s, this.t.now())
     this.queueAlert(s.id, display, 'new')
     if (display === 'needs_you') this.scheduleRealert(s)
   }
@@ -437,6 +453,33 @@ export class SessionStore {
     this.hide(s)
     this.sessions.delete(id)
     this.alertBuf = this.alertBuf.filter((a) => a.id !== id)
+  }
+
+  // ---------------------------------------------------------------- finished sessions (已完成 tab)
+
+  /** Sessions that finished in the last day, newest first. Bot items and questions are not sessions. */
+  history(): HistoryRow[] {
+    const cut = this.t.now() - SessionStore.HISTORY_MS
+    this.finishedLog = this.finishedLog.filter((h) => h.finishedAt >= cut)
+    return [...this.finishedLog]
+  }
+
+  private rememberFinished(s: Session, at: number): void {
+    if (s.scope || !FINISHED.has(s.state)) return
+    const row: HistoryRow = { id: s.id, title: s.title, state: s.state, finishedAt: at }
+    if (s.name) row.name = s.name
+    if (s.project) row.project = s.project
+    if (s.workspace) row.workspace = s.workspace
+    if (s.agent) row.agent = s.agent
+    this.finishedLog = [row, ...this.finishedLog.filter((h) => h.id !== s.id)].slice(0, SessionStore.HISTORY_MAX)
+  }
+
+  forgetHistory(ids: string[]): void {
+    this.finishedLog = this.finishedLog.filter((h) => !ids.includes(h.id))
+  }
+
+  restoreHistory(rows: HistoryRow[]): void {
+    this.finishedLog = rows.filter((h) => h && typeof h.id === 'string' && FINISHED.has(h.state)).slice(0, SessionStore.HISTORY_MAX)
   }
 
   // ---------------------------------------------------------------- alerts
@@ -572,6 +615,7 @@ export class SessionStore {
     }
     this.forget(s)
     this.hide(s)
+    this.forgetHistory([id])
     return { kind: 'removed', item }
   }
 
@@ -583,6 +627,7 @@ export class SessionStore {
       this.forget(s)
       this.hide(s)
     }
+    this.forgetHistory(gone.map((s) => s.id))
     return items
   }
 
@@ -830,6 +875,7 @@ export class SessionStore {
       }
       s.lastEventAt = this.t.now()
       this.sessions.set(it.id, s)
+      this.rememberFinished(s, it.stateSince)
       if (it.terminalId) this.paneInfo.set(it.paneKey, { terminalId: it.terminalId, title: it.title })
       this.out.upsert(this.view(s))
       if (s.state === 'needs_you' && s.unread) this.scheduleRealert(s)

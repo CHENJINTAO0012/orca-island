@@ -21,7 +21,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
   - 完成和失败也会提示，并播放简短的提示音（可关闭）。
   - 运行中的 agent 只更新计数。列表不会自己打开，预览会自动收起。
 - **所有事情一个列表**
-  - 点击小岛打开列表，可按项目或按 Bot 分组。
+  - 点击小岛打开列表，可按项目或按 Bot 分组；「已完成」页签列出最近一天结束的会话。
   - 列表包括：终端会话、等你决定的 Orca bot 问题、插件授权、失败的自动化，以及编排关卡。
   - 每行最前面是状态（运行中是一个转动的圆弧），副标题里已经写明它来自哪里。
   - 悬停只会让小岛变大、发光，不会打开列表。
@@ -66,7 +66,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 **展开列表**
 
-点一下小岛就展开。列表按项目（或按 Bot）分组：项目名用项目色，后面跟着分支名；一个项目有多个工作区时，每个工作区单独一行小标题。
+点一下小岛就展开。列表按项目（或按 Bot）分组：项目名用项目色，后面跟着分支名；一个项目有多个工作区时，每个工作区单独一行小标题。切到「已完成」页签，可以看到最近一天内结束的会话（最新在上），包括已经读过、从列表里消失的那些。
 
 ![展开的列表](docs/screenshots/list.png)
 
@@ -75,6 +75,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 | 点一行 | 直接跳到 Orca 里对应的终端（可在设置里改成先看详情） |
 | 行右侧 ↗ | 跳到 Orca |
 | 行右侧 × | 已结束的行：移除；等你的行：隐藏 30 分钟；几秒内可以「撤销」 |
+| 顶部「已完成」页签 | 最近一天内结束的会话（最新在上），包括已读后从列表消失的；点一行或 ↗ 跳到 Orca，× 移除，底部「清空已完成」清空这一页 |
 | 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
 | 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
 | 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转、空闲时是否显示小岛；下面列出全部会话，点一条就能改名 |
@@ -122,6 +123,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 - **列表里重命名会话。** 打开 ⚙ 设置面板，所有会话都列在「重命名会话」下面，点哪条就改哪条的标题，回车保存，Esc 取消，关掉小岛也会取消。改的是 Orca 自己的终端标签页标题，所以 Orca 的标签页、侧栏和历史里的名字一起变。
 - **「点击条目直接跳转」开关（默认开）。** 开：点一行直接跳到 Orca；关：先打开详情，再点「去 Orca」。小岛 ⚙ 和 Orca 的插件设置里都能改。
 - **「空闲时也显示小岛」开关（默认关）。** 开：没有任何任务时也留一个只带齿轮的小胶囊，点它打开设置；关：像原来一样完全隐藏。
+- **「已完成」页签。** 列表顶部在「项目」「Bot」后面多了一个「已完成」，列出最近一天内结束的会话（完成、失败、已中断），最新的在最上面；已读后从列表消失的也还在。点一行或 ↗ 跳到 Orca，× 移除这一条，底部「清空已完成」清空这一页；超过一天自动清掉，最多保留 50 条。
 - **打开小岛时重新读取 Orca 的项目列表。** 在 Orca 里改了项目图标、项目名或工作区，下次打开小岛就是新的。
 
 **修掉的问题**
@@ -136,7 +138,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 **测试和文档**
 
-- 自动化测试从 173 条加到 182 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来。
+- 自动化测试从 173 条加到 186 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来、已完成页签只列结束过的会话且 × 和「清空已完成」会移除它们。
 - README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.5。
 
 ## 安装
@@ -256,7 +258,7 @@ Finished and failed turns show too, each with a short sound that you can turn of
 
 #### Everything in one list
 
-Click the island to open the list. It holds every agent, grouped by project or by bot:
+Click the island to open the list. It holds every agent, grouped by project or by bot; the 已完成 tab lists the sessions that finished in the last day, newest first:
 - terminal sessions,
 - Orca bot questions waiting for your decision,
 - plugin approvals,
@@ -372,6 +374,7 @@ Against upstream (`0f4bf02`) this fork changes 14 files, about +930 / −240 lin
 - **Rename a session from the list.** The ⚙ panel lists every session under "重命名会话"; click one to turn its title into a field, Enter saves, Esc cancels, and so does closing the island. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
 - **"点击条目直接跳转" switch (on by default).** On: a click jumps straight to Orca. Off: the detail opens first, then "去 Orca". Available in the island's ⚙ panel and in Orca's plugin settings.
 - **"空闲时也显示小岛" switch (off by default).** On: with nothing to report a small pill with only a gear stays on screen, and clicking it opens the settings. Off: the island hides completely, as before.
+- **A 已完成 tab.** Next to 项目 and Bot at the top of the list: every session that finished in the last day (done, failed, interrupted), newest first, including the ones you already read and that left the list. Click a row or ↗ to jump to Orca, × removes it, and the bottom 清空已完成 empties the tab; entries older than a day drop out, 50 at most.
 - **Opening the island re-reads Orca's projects**, so an icon, name or worktree changed in Orca shows up at once.
 
 **Fixes**
@@ -386,7 +389,7 @@ Against upstream (`0f4bf02`) this fork changes 14 files, about +930 / −240 lin
 
 **Tests and docs**
 
-- Automated tests grew from 173 to 182: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, and equal optical size of ⏻ and ⚙.
+- Automated tests grew from 173 to 186: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, and equal optical size of ⏻ and ⚙.
 - README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.5.
 
 ![The list](docs/screenshots/list.png)

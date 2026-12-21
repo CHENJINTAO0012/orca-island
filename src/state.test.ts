@@ -638,3 +638,50 @@ test('a removed failed run stays gone after a restart; a new failure shows', () 
   h2.store.syncExternal('chats:a', [reply('m2')])
   assert.equal(h2.items.get('x:chat:1')?.state, 'failed')
 })
+
+describe('finished sessions (已完成 tab)', () => {
+  const finish = (h: ReturnType<typeof setup>, pane: string, title: string) => {
+    turn(h, pane, 30_000)
+    h.emit(pane, 'done', { title })
+    h.clock.advance(10_000)
+  }
+
+  test('a finished session stays in the history after it is read, newest first', () => {
+    const h = setup()
+    finish(h, 'p1', 'first')
+    h.clock.advance(60_000)
+    finish(h, 'p2', 'second')
+    h.store.markRead()
+    assert.equal(h.items.size, 0, 'read rows leave the list')
+    assert.deepEqual(h.store.history().map((r) => r.title), ['second', 'first'])
+    assert.equal(h.store.history()[0].state, 'done')
+  })
+
+  test('history keeps only the last day, and × / 清空已完成 remove entries', () => {
+    const h = setup()
+    finish(h, 'p1', 'old')
+    h.clock.advance(25 * 3600_000)
+    finish(h, 'p2', 'new')
+    assert.deepEqual(h.store.history().map((r) => r.title), ['new'], 'older than a day is gone')
+    h.store.markRead(['s:s-p2'])
+    finish(h, 'p3', 'dismissed')
+    assert.equal(h.store.dismiss('s:s-p3')?.kind, 'removed')
+    assert.ok(!h.store.history().some((r) => r.title === 'dismissed'))
+    finish(h, 'p4', 'kept')
+    h.store.markRead(['s:s-p4'])
+    h.store.clearFinished()
+    assert.deepEqual(h.store.history().map((r) => r.title), ['kept', 'new'], 'only the rows it cleared are gone')
+  })
+
+  test('a restored finished row is remembered with the time it finished', () => {
+    const h = setup()
+    finish(h, 'p1', 'kept')
+    const kept = h.store.history()[0]
+    const h2 = setup()
+    h2.clock.t = h.clock.t + 3600_000
+    h2.store.restore(JSON.parse(JSON.stringify(h.store.snapshot())))
+    assert.deepEqual(h2.store.history().map((r) => [r.title, r.finishedAt]), [['kept', h.items.get('s:s-p1')?.stateSince]], 'from the row alone')
+    h2.store.restoreHistory(JSON.parse(JSON.stringify(h.store.history())))
+    assert.deepEqual(h2.store.history().map((r) => [r.title, r.finishedAt]), [['kept', kept.finishedAt]], 'and with the saved history')
+  })
+})

@@ -725,6 +725,31 @@ test('real helper: a working indicator rotates between snapshots', { skip: proce
   b.stop()
 })
 
+test('real helper: the 已完成 tab lists the finished sessions the worker sends', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-done.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  b.send({ type: 'upsert', item: { id: 'w', title: 'running', state: 'working' } })
+  b.send({ type: 'history', rows: [{ id: 'd1', title: '修好登录', state: 'done', project: 'web', workspace: 'main', agent: 'opencode2', finishedAt: Date.now() - 5 * 60_000 }] })
+  b.send({ type: 'debug_act', action: 'set_mode', data: { mode: 'done' } })
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
+  await tick(400)
+  const state = async () => {
+    const n = msgs.filter((m) => m.type === 'state').length
+    b.send({ type: 'debug_state' })
+    for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
+    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string; lines: string[] }
+  }
+  const s = await state()
+  assert.deepEqual([s.mode, s.lines], ['list', ['r:d1']], 'the working row is not in this tab')
+  b.send({ type: 'debug_act', action: 'set_mode', data: { mode: 'project' } })
+  await tick(200)
+  assert.deepEqual((await state()).lines, ['r:w'], 'back to the list')
+  b.stop()
+})
+
 test('real helper: direct jump setting jumps on row click instead of opening the detail', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
   const msgs: HelperMsg[] = []
   const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-direct.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })

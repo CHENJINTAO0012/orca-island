@@ -27,6 +27,7 @@ const MAX_EVENTS = 3000
 const ORCA_BUNDLE_ID = 'com.stablyai.orca'
 const SEEN_RUNS_KEY = 'island:seenRuns'
 const MODE_KEY = 'island:groupMode'
+const HISTORY_KEY = 'island:history'
 const RECONCILE_MS = 60_000
 /** Failed runs older than this when first seen are history, not news. */
 const RUN_NEWS_MS = 24 * 3600_000
@@ -335,6 +336,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     clearTimeout(persistTimer)
     persistTimer = setTimeout(() => {
       void orca.storage.set(ITEMS_KEY, JSON.parse(JSON.stringify(store.snapshot()))).catch((e) => orca.log(`persist failed: ${String(e)}`))
+      void orca.storage.set(HISTORY_KEY, JSON.parse(JSON.stringify(store.history()))).catch((e) => orca.log(`history: ${String(e)}`))
+      pushHistory()
     }, 500)
   }
 
@@ -385,8 +388,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     groupsQueued = true
     queueMicrotask(() => {
       groupsQueued = false
-      if (!disposed) bridge?.send({ type: 'groups', mode, groups: buildGroups(store.items(), mode, toggled, projectIcons) })
+      if (!disposed) bridge?.send({ type: 'groups', mode, groups: mode === 'done' ? [] : buildGroups(store.items(), mode, toggled, projectIcons) })
     })
+  }
+  /** The 已完成 tab: sessions that finished in the last day, newest first. */
+  const pushHistory = () => {
+    if (disposed) return
+    bridge?.send({ type: 'history', rows: store.history().map((h) => ({ ...h, title: displayName(h) })) })
   }
 
   const store = new SessionStore(timers, {
@@ -730,8 +738,17 @@ export default function activate(orca: OrcaWorkerApi): void {
             undoStack = { items: [r.item], at: Date.now() }
             persistSnoozes()
             bridge?.send({ type: 'toast', text: r.kind === 'snoozed' ? '已隐藏，问题仍待处理（30 分钟后再提醒）' : '已移除', undo: true })
+          } else if (action === 'dismiss') {
+            // The 已完成 tab: the row already left the list, so only its history entry goes.
+            store.forgetHistory([id])
+            persist()
           }
         } else if (action === 'clear_finished') {
+          if (mode === 'done') {
+            store.forgetHistory(store.history().map((h) => h.id))
+            persist()
+            break
+          }
           const gone = store.clearFinished()
           if (gone.length) {
             undoStack = { items: gone, at: Date.now() }
@@ -745,7 +762,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
         else if (action === 'power_off' && (msg.choice === 'hour' || msg.choice === 'morning' || msg.choice === 'forever')) await turnOff(msg.choice, 'island')
         else if (action === 'mark_all_read') store.markRead()
-        else if (action === 'set_mode' && (msg.mode === 'project' || msg.mode === 'bot')) await setMode(msg.mode)
+        else if (action === 'set_mode' && (msg.mode === 'project' || msg.mode === 'bot' || msg.mode === 'done')) await setMode(msg.mode)
         else if (action === 'toggle_group' && typeof msg.key === 'string') {
           toggled.set(msg.key, !!msg.collapsed)
           pushGroups()
@@ -865,7 +882,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       onStatus: (st, detail) => {
         helperUp = st === 'ready'
         peeks.setListOpen(false) // a fresh helper starts as the pill
-        if (helperUp) pushGroups()
+        if (helperUp) {
+          pushGroups()
+          pushHistory()
+        }
         if (helperUp && pendingSummary) {
           // The unlock summary's path: shown after the first input, no sound.
           b.send({ type: 'peek', ...pendingSummary })
@@ -1015,7 +1035,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (Array.isArray(sn)) store.restoreSnoozes(sn as never)
       const runs = await orca.storage.get(SEEN_RUNS_KEY)
       if (Array.isArray(runs)) seenRuns = runs as string[]
-      if ((await orca.storage.get(MODE_KEY)) === 'bot') mode = 'bot'
+      const hist = await orca.storage.get(HISTORY_KEY)
+      if (Array.isArray(hist)) store.restoreHistory(hist as never)
+      const savedMode = await orca.storage.get(MODE_KEY)
+      if (savedMode === 'bot' || savedMode === 'done') mode = savedMode
       const pw = (await orca.storage.get(POWER_KEY)) as Power | null
       if (pw && pw.on === false) power = { on: false, since: pw.since ?? wall(), ...(typeof pw.until === 'number' ? { until: pw.until } : {}) }
       orca.log(`restored ${Array.isArray(saved) ? saved.length : 0} rows, ${Array.isArray(sn) ? sn.length : 0} snoozes, switch ${power.on ? 'on' : `off${power.until ? ` until ${new Date(power.until).toISOString()}` : ''}`}${attempt ? ` (attempt ${attempt + 1})` : ''}`)
