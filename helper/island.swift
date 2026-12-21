@@ -485,6 +485,7 @@ struct IslandView: View {
             IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop).fill(.black)
             IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop)
                 .stroke(accent.opacity(hovered ? 0.9 : rest ? 0.16 : 0.9), lineWidth: hovered ? 1.5 : rest ? 0.75 : 1.5)
+                .padding(.top, squareTop ? 0 : 1)
                 .shadow(color: accent.opacity(hovered ? 0.5 : rest && m.top?.state == "needs_you" ? 0.22 : 0), radius: hovered ? 6 : 8)
                 .brightness(hovered ? 0.12 : 0)
                 .opacity(mode == .hidden ? 0 : 1)
@@ -718,7 +719,8 @@ struct RowView: View, Equatable {
             statusLine
             actions
         }
-        .padding(.horizontal, 8).frame(height: r.height - 4)
+        // The indent lives inside the card, so the card itself sits centred between the panel edges.
+        .padding(.leading, 18).padding(.horizontal, 8).frame(height: r.height - 4)
         .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity((r.unread ? 0.11 : 0.05) + (on ? 0.07 : 0))))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(selected ? 0.45 : 0), lineWidth: 1))
         .animation(Motion.ease(0.12), value: on)
@@ -781,7 +783,7 @@ struct ListView: View, Equatable {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(lines) { line($0) }
-                        if lines.isEmpty && groupMode == "done" { Text("最近没有完成的会话").font(.system(size: 11.5)).dim(0.6).frame(maxWidth: .infinity, minHeight: 72) }
+                        if lines.isEmpty && groupMode == "done" { Text("最近没有完成的会话").font(.system(size: 11.5)).dim(0.6).frame(maxWidth: .infinity, minHeight: 48) }
                     }.padding(.horizontal, 8)
                 }
                 .frame(height: viewport)
@@ -811,7 +813,6 @@ struct ListView: View, Equatable {
     @ViewBuilder func line(_ l: LineVM) -> some View {
         switch l.kind {
         case .row(let r): RowView(r: r, selected: selectedId == r.id, editing: editingId == r.id, hover: hover, draft: $draft, act: act).equatable()
-            .padding(.leading, 18)
             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: 24))))
         case .section(let n): Text(n).font(.system(size: 11.5, weight: .medium)).dim(0.78).lineLimit(1).padding(.leading, 52).frame(height: l.height, alignment: .center).transition(.opacity)
         case .group(let name, let key, let collapsed, let counts, let icon, let branch):
