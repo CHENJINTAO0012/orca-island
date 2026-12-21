@@ -225,8 +225,15 @@ export class SessionStore {
    */
   seed(raw: AgentEvent): void {
     const id = itemIdOf(raw)
-    if (this.sessions.has(id)) return
-    for (const x of this.sessions.values()) if (x.paneKey === raw.paneKey || (raw.sessionId && x.sessionId === raw.sessionId)) return
+    const known = this.sessions.get(id) ?? [...this.sessions.values()].find((x) => x.paneKey === raw.paneKey || (raw.sessionId && x.sessionId === raw.sessionId))
+    if (known) {
+      // A restored row may lack the terminal id; without it reconciliation cannot tell it is still running.
+      if (raw.terminalId && !known.terminalId) {
+        known.terminalId = raw.terminalId
+        if (known.visible) this.out.upsert(this.view(known))
+      }
+      return
+    }
     this.onAgentEvent({ ...raw, state: 'working', mainAgent: { state: 'working', stateStartedAt: (raw.mainAgent?.stateStartedAt ?? raw.receivedAt) - 1 } })
     const s = this.sessions.get(id)
     if (s && (raw.state === 'working')) return
@@ -850,7 +857,7 @@ export class SessionStore {
     const removed: string[] = []
     for (const it of this.staleWorking()) {
       if (it.workspaceListId !== workspaceListId) continue
-      if (it.sessionId && presentSessionIds.has(it.sessionId)) continue
+      if ((it.sessionId && presentSessionIds.has(it.sessionId)) || (it.terminalId && presentSessionIds.has(it.terminalId))) continue
       this.drop(it.id)
       removed.push(it.id)
     }

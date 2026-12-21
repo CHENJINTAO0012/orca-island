@@ -286,6 +286,19 @@ describe('acceptance', () => {
     assert.ok(h.items.has('s:s-p2'))
   })
 
+  test('a stale working row seeded from worktree ps stays while its terminal is listed', () => {
+    const h = setup()
+    const seed = (terminalId?: string) => h.store.seed({ workspaceId: null, workspaceListId: 'identity:ws', paneKey: 'pk-1', ...(terminalId ? { terminalId } : {}), state: 'working', receivedAt: h.clock.t, mainAgent: { state: 'working', stateStartedAt: h.clock.t } })
+    seed() // a row restored from storage: no terminal id yet
+    seed('term-1') // the next `worktree ps` knows its terminal
+    assert.equal(h.items.get('p:pk-1')?.terminalId, 'term-1')
+    h.clock.advance(21 * 60_000)
+    assert.equal(h.store.staleWorking().length, 1)
+    assert.deepEqual(h.store.reconcile('identity:ws', new Set(['term-1'])), [], 'still running: nothing to remove')
+    assert.ok(h.items.has('p:pk-1'))
+    assert.deepEqual(h.store.reconcile('identity:ws', new Set()), ['p:pk-1'], 'gone from agents.list: removed')
+  })
+
   test('markRead removes finished items, keeps needs_you but stops its re-alert', () => {
     const h = setup()
     turn(h, 'a', 30_000)

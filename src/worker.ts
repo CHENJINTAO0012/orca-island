@@ -474,6 +474,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           workspaceId: null,
           workspaceListId: wt.worktreeId.startsWith('folder:') ? wt.worktreeId : wsByPath.get(wt.path ?? ''),
           paneKey: a.paneKey,
+          terminalId: a.address ?? undefined,
           state: a.state,
           title: a.taskTitle ?? a.conversationName ?? a.displayName ?? undefined,
           receivedAt: Date.now(),
@@ -947,11 +948,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     for (const ws of byWs.keys()) {
       try {
         const r = await orca.host.call('agents.list', { workspaceId: ws })
-        const present = new Set(r.agents.filter((a) => a.state !== 'done').map((a) => a.sessionId).filter(Boolean) as string[])
+        // Rows seeded from `worktree ps` have no session id yet: their terminal id is what agents.list can match.
+        const present = new Set<string>()
+        for (const a of r.agents) if (a.state !== 'done') for (const id of [a.sessionId, a.terminalId]) if (id) present.add(id)
         const removed = store.reconcile(ws, present)
         if (removed.length) orca.log(`reconcile ${ws}: removed ${removed.length} stale`)
       } catch {
-        store.reconcile(ws, new Set()) // workspace gone
+        // A failed lookup proves nothing: keep the rows (workspace.removed drops them).
       }
     }
   }, RECONCILE_MS)

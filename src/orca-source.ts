@@ -34,6 +34,8 @@ export type External = {
 export type Bot = { id: string; name: string }
 export type PsAgent = {
   paneKey: string
+  /** The terminal handle (`term_…`), the same id `agents.list` and `terminal.list` use. */
+  address?: string | null
   orcaSessionId?: string | null
   parentPaneKey?: string | null
   state: 'working' | 'blocked' | 'waiting' | 'done'

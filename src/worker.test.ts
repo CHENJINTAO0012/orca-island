@@ -108,7 +108,7 @@ test('source seeding picks up a working terminal agent without mainAgent', async
           repo: 'web-app',
           displayName: 'main',
           branch: 'refs/heads/main',
-          agents: [{ paneKey: 'pk-1', orcaSessionId: 'sid-1', state: 'working', stateStartedAt: Date.now() - 60_000, agentType: 'opencode2', conversationName: '门店任务' }]
+          agents: [{ paneKey: 'pk-1', address: 'term-1', orcaSessionId: 'sid-1', state: 'working', stateStartedAt: Date.now() - 60_000, agentType: 'opencode2', conversationName: '门店任务' }]
         }]
       }
     if (c === 'bot list') return { bots: [] }
@@ -119,12 +119,13 @@ test('source seeding picks up a working terminal agent without mainAgent', async
   try {
     await waitFor(() => w.logs.some((l) => /seed|directory|source/.test(l)) || host.callsOf('statusBar.update').length > 0)
     await tick(200)
-    const items = (await w.request('island.items' as never)) as { items: { id: string; state: string; paneKey: string; title: string; project?: string; workspace?: string }[] }
+    const items = (await w.request('island.items' as never)) as { items: { id: string; state: string; paneKey: string; terminalId?: string; title: string; project?: string; workspace?: string }[] }
     const row = items.items.find((i) => i.paneKey === 'pk-1')
     assert.equal(row?.state, 'working', `seeded working row: ${JSON.stringify(items.items)} logs: ${w.logs.join(' | ')}`)
     assert.equal(row?.title, '门店任务')
     assert.equal(row?.project, 'web-app')
     assert.equal(row?.workspace, 'main')
+    assert.equal(row?.terminalId, 'term-1')
   } finally {
     await w.deactivate()
     main.testDeps.run = prev
