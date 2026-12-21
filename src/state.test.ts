@@ -655,6 +655,8 @@ describe('finished sessions (已完成 tab)', () => {
     assert.equal(h.items.size, 0, 'read rows leave the list')
     assert.deepEqual(h.store.history().map((r) => r.title), ['second', 'first'])
     assert.equal(h.store.history()[0].state, 'done')
+    assert.equal(h.store.history()[1].terminalId, 'term-p1', 'where it ran is kept for a jump')
+    assert.equal(h.store.history()[1].workspaceListId, 'identity:ws')
   })
 
   test('history keeps only the last day, and × / 清空已完成 remove entries', () => {
@@ -683,5 +685,7 @@ describe('finished sessions (已完成 tab)', () => {
     assert.deepEqual(h2.store.history().map((r) => [r.title, r.finishedAt]), [['kept', h.items.get('s:s-p1')?.stateSince]], 'from the row alone')
     h2.store.restoreHistory(JSON.parse(JSON.stringify(h.store.history())))
     assert.deepEqual(h2.store.history().map((r) => [r.title, r.finishedAt]), [['kept', kept.finishedAt]], 'and with the saved history')
+    h2.store.restoreHistory([{ ...kept, terminalId: undefined, sessionId: undefined, workspaceListId: undefined }])
+    assert.equal(h2.store.history()[0]?.terminalId, kept.terminalId, 'a row saved without its ids gets them back from its session')
   })
 })

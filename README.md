@@ -78,7 +78,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 | 顶部「已完成」页签 | 最近一天内结束的会话（最新在上），包括已读后从列表消失的；点一行或 ↗ 跳到 Orca，× 移除，底部「清空已完成」清空这一页 |
 | 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
 | 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
-| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转、空闲时是否显示小岛；下面列出全部会话，点一条就能改名 |
+| 顶部 ⚙ | 小岛内设置：提醒强度、声音、系统通知、完成提醒的最短时长、显示位置、空闲时是否显示小岛、截图和录屏时是否隐藏、全局快捷键、点击条目是否直接跳转、是否允许直接回答、是否显示 Orca 里等你决定的事、记录事件；下面列出全部会话，点一条就能改名 |
 | 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
 
 ![行右侧的操作：↗ 跳到 Orca](docs/screenshots/row-actions.png)
@@ -93,7 +93,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 胶囊中间空着的那一段是刘海。右图是鼠标放在小岛上时的描边，静止时描边细到几乎看不见。
 
-相对上游（`0f4bf02`）一共改了 17 个文件、约 +1260 / −260 行，其中小岛本体 `helper/island.swift` 约 490 行。下面是完整清单。
+相对上游（`0f4bf02`）一共改了 19 个文本文件和 13 张图片、约 +1550 / −320 行，其中小岛本体 `helper/island.swift` 约 650 行。下面是完整清单。
 
 **收起状态**
 
@@ -124,12 +124,14 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 - **「点击条目直接跳转」开关（默认开）。** 开：点一行直接跳到 Orca；关：先打开详情，再点「去 Orca」。小岛 ⚙ 和 Orca 的插件设置里都能改。
 - **「空闲时也显示小岛」开关（默认关）。** 开：没有任何任务时也留一个只带齿轮的小胶囊，点它打开设置；关：像原来一样完全隐藏。
 - **「已完成」页签。** 列表顶部在「项目」「Bot」后面多了一个「已完成」，列出最近一天内结束的会话（完成、失败、已中断），最新的在最上面；已读后从列表消失的也还在。点一行或 ↗ 跳到 Orca，× 移除这一条，底部「清空已完成」清空这一页；超过一天自动清掉，最多保留 50 条。
+- **设置都在小岛里。** ⚙ 面板现在能直接改：提醒强度、声音、系统通知、完成提醒的最短时长、显示位置、空闲时是否显示小岛、截图和录屏时是否隐藏、全局快捷键、点击条目是否直接跳转、是否允许直接回答、是否显示 Orca 里等你决定的事、记录事件。只有「启用 Island」总开关和「Island 程序」仍留在 Orca 的插件设置里。
 - **打开小岛时重新读取 Orca 的项目列表。** 在 Orca 里改了项目图标、项目名或工作区，下次打开小岛就是新的。
 
 **修掉的问题**
 
 - **运行中的任务会从小岛里消失。** 原来对账只认会话 id，从 `orca worktree ps` 同步来的行（只有终端 id）对不上就被删掉，查询失败时还会把该工作区运行中的行全删。现在会话 id、终端 id、面板任一对上就保留，查询失败一律保留，`worktree ps` 仍列为运行中的面板也不会被删。
 - **被误删或一开始没抓到的任务不会自己回来。** 现在每次读取 Orca 目录（每 60 秒，点开小岛时也会）都重新补种，最多 1 分钟回来；长时间没动静的运行行 3 分钟就向 Orca 核实（原 20 分钟）。
+- **「已完成」里的行点了乱跳，或者没反应。** 记录只存了标题，会话从列表消失后就找不到它在哪个终端。现在每条记录都留着终端、会话和工作区的位置；`worktree ps` 没给终端句柄的行用 `orca terminal list` 按面板补上；会话的终端已经关掉时，不再猜「工作区里唯一的那一个」，而是打开它所在的工作区。顺带把时长列加宽，`23h59m` 不再显示成 `23h5…`。
 - **已经在跑的终端 agent 会被漏掉。** 原来没有 `mainAgent` 的终端会话不会同步进小岛，会出现「明明 3 个在跑，只显示 2 个」。
 - **已读的完成项会压过运行中的项。** 原来胶囊可能显示「0」加一段不相干的时长；现在排序和计数都只把进行中的和未读的完成项排在前面。
 - **重命名到一半关掉小岛，那一行下次打开会变成空白输入框。** 现在关闭、返回或打开详情时都会结束重命名。
@@ -139,7 +141,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 **测试和文档**
 
-- 自动化测试从 173 条加到 186 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来、已完成页签只列结束过的会话且 × 和「清空已完成」会移除它们。
+- 自动化测试从 173 条加到 190 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来、已完成页签只列结束过的会话且 × 和「清空已完成」会移除它们、设置可以从小岛里改且非法值被拒、会话消失后的已完成行仍能跳回它的终端、终端已关闭的行不再猜错。
 - README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.6。
 
 ## 安装
@@ -186,7 +188,7 @@ Windows 和 Linux 尚未测试。从代码看：
 
 ## 设置
 
-在 Orca 的插件设置里找到 Island for Orca：
+下面大部分设置直接在小岛的 ⚙ 面板里改；全部设置都在 Orca 的插件设置里找到 Island for Orca：
 
 | 设置 | 默认 | 说明 |
 |---|---|---|
@@ -305,7 +307,7 @@ Answering is off by default. To use it, turn it on in ⚙ and confirm. You can t
 
 Before it types anything, the plugin checks that the prompt on screen is still the one you saw. Bot questions are answered in Orca.
 
-![The island's ⚙ panel: answering, hide from capture and direct jump](docs/screenshots/settings.png)
+![The island's ⚙ panel: alerts, display, list and answering, data, and session renaming](docs/screenshots/settings.png)
 
 #### Keep the list tidy
 
@@ -345,7 +347,7 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 
 The black gap in the middle of the pill is the notch. The picture on the right shows the outline while the pointer is on the island; at rest the outline is a hairline you can barely see.
 
-Against upstream (`0f4bf02`) this fork changes 17 files, about +1260 / −260 lines; roughly 490 of them are in the island itself (`helper/island.swift`). Full list below.
+Against upstream (`0f4bf02`) this fork changes 19 text files and 13 images, about +1550 / −320 lines; roughly 650 of them are in the island itself (`helper/island.swift`). Full list below.
 
 **Collapsed pill**
 
@@ -376,12 +378,14 @@ Against upstream (`0f4bf02`) this fork changes 17 files, about +1260 / −260 li
 - **"点击条目直接跳转" switch (on by default).** On: a click jumps straight to Orca. Off: the detail opens first, then "去 Orca". Available in the island's ⚙ panel and in Orca's plugin settings.
 - **"空闲时也显示小岛" switch (off by default).** On: with nothing to report a small pill with only a gear stays on screen, and clicking it opens the settings. Off: the island hides completely, as before.
 - **A 已完成 tab.** Next to 项目 and Bot at the top of the list: every session that finished in the last day (done, failed, interrupted), newest first, including the ones you already read and that left the list. Click a row or ↗ to jump to Orca, × removes it, and the bottom 清空已完成 empties the tab; entries older than a day drop out, 50 at most.
+- **The settings live in the island.** The ⚙ panel now changes them itself: alert level, sounds, system notifications, the minimum work time for a finished alert, where the island shows, the idle pill, hide from capture, the global shortcut, direct jump, answering, Orca's needs-you items and event recording. Only the master switch (启用 Island) and the helper kind (Island 程序) stay in Orca's plugin settings.
 - **Opening the island re-reads Orca's projects**, so an icon, name or worktree changed in Orca shows up at once.
 
 **Fixes**
 
 - **A running task could vanish from the island.** Reconciliation only matched session ids, so rows seeded from `orca worktree ps` (which carry a terminal id) were dropped, and a failed lookup dropped every running row of the workspace. Now a row is kept when its session id, terminal id or pane matches, a failed lookup keeps everything, and a pane `worktree ps` still lists as running is never dropped.
 - **A wrongly removed or never seen task did not come back.** Every directory read (every 60 s, and on opening the island) now re-seeds, so it returns within a minute; a silent running row is checked with Orca after 3 minutes instead of 20.
+- **Rows of the 已完成 tab jumped to the wrong place, or nowhere.** The history kept only titles, so once a session left the list nothing could tell where it ran. Every entry now keeps its terminal, session and workspace; rows that `worktree ps` lists without a terminal handle get one from `orca terminal list` by pane; and when a session's terminal has closed, the jump no longer guesses "the only terminal in the workspace" but opens the workspace. The age column is wider too, so `23h59m` no longer shows as `23h5…`.
 - **Terminal agents that were already running were missed** (no `mainAgent`), which showed "2 running" while 3 were running.
 - **A read "done" row outranked running rows**, so the pill could show "0" with an unrelated age; ranking and counting now put active and unread rows first.
 - **Closing the island mid-rename left that row as an empty field** next time; closing, going back or opening a detail now ends the rename.
@@ -391,7 +395,7 @@ Against upstream (`0f4bf02`) this fork changes 17 files, about +1260 / −260 li
 
 **Tests and docs**
 
-- Automated tests grew from 173 to 186: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, and equal optical size of ⏻ and ⚙.
+- Automated tests grew from 173 to 190: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, equal optical size of ⏻ and ⚙, settings written from the island with bad values refused, a finished row that still lands on its terminal after its session left, and a closed terminal that is never guessed.
 - README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.6.
 
 ![The list](docs/screenshots/list.png)
@@ -442,7 +446,7 @@ The [known limitations](#known-limitations) apply on every system. Reports and P
 
 ### Settings
 
-In Orca's plugin settings, under Island for Orca:
+Most of the settings below can be changed from the island's ⚙ panel; all of them are in Orca's plugin settings, under Island for Orca:
 
 | Setting | Default | |
 |---|---|---|

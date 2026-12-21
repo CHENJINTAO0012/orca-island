@@ -82,6 +82,10 @@ export type HistoryRow = {
   agent?: string
   state: Display
   finishedAt: number
+  /** Where the session ran, so a jump still lands after the row left the list. */
+  terminalId?: string
+  sessionId?: string
+  workspaceListId?: string
 }
 
 export type ExternalEntry = {
@@ -471,6 +475,9 @@ export class SessionStore {
     if (s.project) row.project = s.project
     if (s.workspace) row.workspace = s.workspace
     if (s.agent) row.agent = s.agent
+    if (s.terminalId) row.terminalId = s.terminalId
+    if (s.sessionId) row.sessionId = s.sessionId
+    if (s.workspaceListId) row.workspaceListId = s.workspaceListId
     this.finishedLog = [row, ...this.finishedLog.filter((h) => h.id !== s.id)].slice(0, SessionStore.HISTORY_MAX)
   }
 
@@ -479,7 +486,17 @@ export class SessionStore {
   }
 
   restoreHistory(rows: HistoryRow[]): void {
-    this.finishedLog = rows.filter((h) => h && typeof h.id === 'string' && FINISHED.has(h.state)).slice(0, SessionStore.HISTORY_MAX)
+    const kept = rows.filter((h) => h && typeof h.id === 'string' && FINISHED.has(h.state)).slice(0, SessionStore.HISTORY_MAX)
+    // Rows written before the ids were kept: fill them from the session while it is still here.
+    for (const h of kept) {
+      const s = this.sessions.get(h.id)
+      if (s && !h.terminalId) {
+        h.terminalId = s.terminalId ?? undefined
+        h.sessionId = s.sessionId ?? undefined
+        h.workspaceListId = s.workspaceListId ?? undefined
+      }
+    }
+    this.finishedLog = kept
   }
 
   // ---------------------------------------------------------------- alerts

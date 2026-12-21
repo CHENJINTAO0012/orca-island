@@ -270,6 +270,7 @@ final class Model: ObservableObject {
     @Published var directJump = false
     /// Keep a small pill on screen when there is nothing to report, so the settings stay reachable.
     @Published var idleVisible = false
+    @Published var prefs = Prefs()
     @Published var answerGranted = false
     /// Waiting for the second click that turns answering on.
     @Published var confirmAnswer = false
@@ -365,7 +366,7 @@ struct Geo: Equatable {
             let extra = model.peek == nil && !model.sumTitle.isEmpty ? CGFloat(max(0, model.sumLines.count + 1 - 2)) * 16 + 8 : 0
             return CGSize(width: max(model.sumTitle.isEmpty ? 400 : 460, notchW + 220), height: (notch ? barH : 4) + 58 + extra)
         case .list: return CGSize(width: openWidth, height: listHeight(model))
-        case .settings: return CGSize(width: openWidth, height: min(maxH, barH + 410))
+        case .settings: return CGSize(width: openWidth, height: min(maxH, barH + 700))
         case .detail: return CGSize(width: openWidth, height: min(maxH, barH + model.lay.total))
         }
     }
@@ -496,7 +497,7 @@ struct IslandView: View {
                 default: EmptyView()
                 }
                 mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.groupMode == "done" ? m.history.count : m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, editingId: m.editingId, draft: $m.draft, act: act).equatable() }
-                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, idle: m.idleVisible, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
+                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, idle: m.idleVisible, prefs: m.prefs, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
             .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop))
@@ -673,9 +674,9 @@ struct RowView: View, Equatable {
             if parts.count > 1 {
                 Text(parts[1]).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.45))
                     .lineLimit(1).minimumScaleFactor(0.85)
-                    .frame(width: 34, alignment: .leading)
+                    .frame(width: 48, alignment: .leading)
             }
-        }.frame(width: 76, height: 18, alignment: .leading)
+        }.frame(width: 90, height: 18, alignment: .leading)
     }
     private var glyph: some View {
         Group {
@@ -849,112 +850,187 @@ struct ListView: View, Equatable {
 
 struct RenameRow: Identifiable, Equatable { let id, title, meta: String }
 
+/// The plugin settings the island changes itself; the worker sends them back in `config`.
+struct Prefs: Equatable {
+    var preset = "standard"
+    var displayMode = "auto"
+    var sounds = true
+    var systemNotifications = true
+    var orcaSource = true
+    var record = false
+    var hotkey = true
+    var minWorkSec = 20
+    init(_ c: [String: Any] = [:]) {
+        preset = c["preset"] as? String ?? preset
+        displayMode = c["displayMode"] as? String ?? displayMode
+        sounds = c["sounds"] as? Bool ?? sounds
+        systemNotifications = c["systemNotifications"] as? Bool ?? systemNotifications
+        orcaSource = c["orcaSource"] as? Bool ?? orcaSource
+        record = c["record"] as? Bool ?? record
+        hotkey = c["hotkey"] as? Bool ?? hotkey
+        minWorkSec = c["minWorkSec"] as? Int ?? minWorkSec
+    }
+}
+
+/// A setting's title and its one line of explanation.
+struct RowLabel: View {
+    let title: String, text: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 12.5, weight: .semibold))
+            Text(text).font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// One switch: the label on the left, the toggle on the right.
+struct SwitchRow: View {
+    let title: String, text: String, on: Bool
+    let flip: () -> Void
+    var body: some View {
+        HStack(alignment: .top) {
+            RowLabel(title: title, text: text)
+            Spacer(minLength: 12)
+            Capsule().fill(on ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
+                .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: on ? 8 : -8)).contentShape(Rectangle())
+                .onTapGesture { flip() }
+        }
+    }
+}
+
+/// One setting with a few choices, picked from a menu.
+struct ChoiceRow: View {
+    let title: String, text: String, value: String, options: [(String, String)]
+    let pick: (String) -> Void
+    var body: some View {
+        HStack(alignment: .top) {
+            RowLabel(title: title, text: text)
+            Spacer(minLength: 12)
+            Menu {
+                ForEach(options, id: \.0) { o in Button(o.1) { pick(o.0) } }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(options.first { $0.0 == value }?.1 ?? value).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.6))
+                }
+                .padding(.horizontal, 9).frame(height: 24).background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.1))).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+        }
+    }
+}
+
+/// A number in seconds, changed 5 at a time.
+struct StepRow: View {
+    let title: String, text: String, value: Int
+    let step: (Int) -> Void
+    var body: some View {
+        HStack(alignment: .top) {
+            RowLabel(title: title, text: text)
+            Spacer(minLength: 12)
+            HStack(spacing: 0) {
+                button("minus", on: value > 5) { step(value - 5) }
+                Text("\(value) 秒").font(.system(size: 11.5, weight: .medium).monospacedDigit()).frame(width: 48)
+                button("plus", on: value < 3600) { step(value + 5) }
+            }.frame(height: 24).background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.1)))
+        }
+    }
+    private func button(_ symbol: String, on: Bool, _ fire: @escaping () -> Void) -> some View {
+        Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(on ? 0.85 : 0.3))
+            .frame(width: 24, height: 24).contentShape(Rectangle()).onTapGesture { if on { fire() } }
+    }
+}
+
+struct SectionTag: View {
+    let name: String
+    var body: some View { Text(name).font(.system(size: 11, weight: .semibold)).dim(0.55).padding(.top, 2) }
+}
+
 struct SettingsView: View {
-    let allow: Bool, granted: Bool, confirming: Bool, hide: Bool, direct: Bool, idle: Bool
+    let allow: Bool, granted: Bool, confirming: Bool, hide: Bool, direct: Bool, idle: Bool, prefs: Prefs
     let renameRows: [RenameRow]
     let editingId: String?
     @Binding var draft: String
     let act: (String, [String: Any]) -> Void
     @FocusState private var focus: String?
+    private func set(_ key: String, _ value: Any) { act("set_pref", ["key": key, "value": value]) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("‹").font(.system(size: 20, weight: .semibold)).frame(width: 24, height: 24).contentShape(Rectangle()).onTapGesture { act("back", [:]) }
-                Text("设置").font(.system(size: 13, weight: .semibold))
-                Spacer()
-            }
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("允许在 Island 中直接回答").font(.system(size: 12.5, weight: .semibold))
-                    Text(granted ? "在 Island 里回答终端中 Claude Code 的提示。关闭时不读取、不输入任何终端。" : "需要先在 Orca 里授予终端读写权限。")
-                        .font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
+        // Scrolls: on a short screen the rows below still have to be reachable.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text("‹").font(.system(size: 20, weight: .semibold)).frame(width: 24, height: 24).contentShape(Rectangle()).onTapGesture { act("back", [:]) }
+                    Text("设置").font(.system(size: 13, weight: .semibold))
+                    Spacer()
                 }
-                Spacer(minLength: 12)
-                Capsule().fill(allow ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
-                    .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: allow ? 8 : -8))
-                    .opacity(granted ? 1 : 0.4).contentShape(Rectangle())
-                    .onTapGesture { if granted { act("toggle_answer", [:]) } }
-            }
-            if confirming {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("开启后，Island 可以向你的终端输入").font(.system(size: 12, weight: .semibold)).foregroundColor(.orange)
-                    HStack(spacing: 8) {
-                        Text("确认开启").font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 28)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.9))).contentShape(Rectangle())
-                            .onTapGesture { act("confirm_answer", [:]) }
-                        Text("取消").font(.system(size: 12)).frame(maxWidth: .infinity, minHeight: 28)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.1))).contentShape(Rectangle())
-                            .onTapGesture { act("cancel_answer", [:]) }
-                    }
-                }.padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
-            }
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("截图和录屏时隐藏 Island").font(.system(size: 12.5, weight: .semibold))
-                    Text("共享屏幕时别人看不到；关闭后你自己才能截图").font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                Capsule().fill(hide ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
-                    .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: hide ? 8 : -8)).contentShape(Rectangle())
-                    .onTapGesture { act("toggle_capture", [:]) }
-            }
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("点击条目直接跳转").font(.system(size: 12.5, weight: .semibold))
-                    Text("开启后点击条目立即跳到 Orca，需要你处理的条目仍先打开详情；关闭时都先打开详情再确认").font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                Capsule().fill(direct ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
-                    .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: direct ? 8 : -8)).contentShape(Rectangle())
-                    .onTapGesture { act("toggle_direct", [:]) }
-            }
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("空闲时也显示小岛").font(.system(size: 12.5, weight: .semibold))
-                    Text("没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏").font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                Capsule().fill(idle ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
-                    .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: idle ? 8 : -8)).contentShape(Rectangle())
-                    .onTapGesture { act("toggle_idle", [:]) }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("重命名会话").font(.system(size: 12.5, weight: .semibold))
-                if renameRows.isEmpty {
-                    Text("当前没有会话").font(.system(size: 11)).dim(0.6)
-                } else {
-                    ScrollView {
-                        VStack(spacing: 4) {
-                            ForEach(renameRows) { r in
-                                HStack(spacing: 8) {
-                                    if editingId == r.id {
-                                        TextField("", text: $draft).textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
-                                            .focused($focus, equals: r.id)
-                                            .onSubmit { act("rename_end", ["id": r.id, "name": draft]) }
-                                    } else {
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(r.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                                            if !r.meta.isEmpty { Text(r.meta).font(.system(size: 11)).dim(0.6).lineLimit(1) }
-                                        }
-                                        Spacer(minLength: 8)
-                                        Text("点一下改名").font(.system(size: 11)).dim(0.55)
-                                    }
-                                }
-                                .padding(.horizontal, 8).frame(height: 32)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(editingId == r.id ? 0.14 : 0.06)))
-                                .contentShape(Rectangle())
-                                .onTapGesture { if editingId != r.id { act("rename_at", ["id": r.id]) } }
-                            }
+                SectionTag(name: "提醒")
+                ChoiceRow(title: "提醒强度", text: "安静只提醒需要你处理的和失败的；标准；全部", value: prefs.preset, options: [("quiet", "安静"), ("standard", "标准"), ("all", "全部")]) { set("preset", $0) }
+                SwitchRow(title: "声音", text: "状态变化时播放系统提示音", on: prefs.sounds) { set("sounds", !prefs.sounds) }
+                SwitchRow(title: "系统通知兜底", text: "Island 程序不可用时改用系统通知", on: prefs.systemNotifications) { set("systemNotifications", !prefs.systemNotifications) }
+                StepRow(title: "完成提醒的最短时长", text: "比这更短的任务完成时不提醒", value: prefs.minWorkSec) { set("minWorkSec", $0) }
+                SectionTag(name: "显示")
+                ChoiceRow(title: "显示位置", text: "Island 画在哪里", value: prefs.displayMode, options: [("auto", "自动"), ("pill", "强制药丸"), ("menubar", "仅菜单栏图标"), ("auto+menubar", "自动 + 菜单栏图标")]) { set("displayMode", $0) }
+                SwitchRow(title: "空闲时也显示小岛", text: "没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏", on: idle) { act("toggle_idle", [:]) }
+                SwitchRow(title: "截图和录屏时隐藏 Island", text: "共享屏幕时别人看不到；关闭后你自己才能截图", on: hide) { act("toggle_capture", [:]) }
+                SwitchRow(title: "全局快捷键 ⌃⌥⇧U", text: "跳到下一条需要你处理的会话", on: prefs.hotkey) { set("hotkey", !prefs.hotkey) }
+                SectionTag(name: "列表与回答")
+                SwitchRow(title: "点击条目直接跳转", text: "开启后点击条目立即跳到 Orca，需要你处理的条目仍先打开详情；关闭时都先打开详情再确认", on: direct) { act("toggle_direct", [:]) }
+                SwitchRow(title: "允许在 Island 中直接回答", text: granted ? "在 Island 里回答终端中 Claude Code 的提示。关闭时不读取、不输入任何终端。" : "需要先在 Orca 里授予终端读写权限。", on: allow) { if granted { act("toggle_answer", [:]) } }
+                    .opacity(granted ? 1 : 0.4)
+                if confirming {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("开启后，Island 可以向你的终端输入").font(.system(size: 12, weight: .semibold)).foregroundColor(.orange)
+                        HStack(spacing: 8) {
+                            Text("确认开启").font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.9))).contentShape(Rectangle())
+                                .onTapGesture { act("confirm_answer", [:]) }
+                            Text("取消").font(.system(size: 12)).frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.1))).contentShape(Rectangle())
+                                .onTapGesture { act("cancel_answer", [:]) }
                         }
-                    }.frame(maxHeight: 145)
-                    .onChange(of: editingId) { _, id in if let id { focus = id } }
+                    }.padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
                 }
+                SectionTag(name: "数据")
+                SwitchRow(title: "显示 Orca 的待你决定", text: "读取 bot 的问题、插件授权、失败的自动化和编排关卡", on: prefs.orcaSource) { set("orcaSource", !prefs.orcaSource) }
+                SwitchRow(title: "记录事件", text: "把每个 agent 和工作区事件写入插件存储，用于排查问题", on: prefs.record) { set("record", !prefs.record) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("重命名会话").font(.system(size: 12.5, weight: .semibold))
+                    if renameRows.isEmpty {
+                        Text("当前没有会话").font(.system(size: 11)).dim(0.6)
+                    } else {
+                        ScrollView {
+                            VStack(spacing: 4) {
+                                ForEach(renameRows) { r in
+                                    HStack(spacing: 8) {
+                                        if editingId == r.id {
+                                            TextField("", text: $draft).textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
+                                                .focused($focus, equals: r.id)
+                                                .onSubmit { act("rename_end", ["id": r.id, "name": draft]) }
+                                        } else {
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                Text(r.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                                                if !r.meta.isEmpty { Text(r.meta).font(.system(size: 11)).dim(0.6).lineLimit(1) }
+                                            }
+                                            Spacer(minLength: 8)
+                                            Text("点一下改名").font(.system(size: 11)).dim(0.55)
+                                        }
+                                    }
+                                    .padding(.horizontal, 8).frame(height: 32)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(editingId == r.id ? 0.14 : 0.06)))
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { if editingId != r.id { act("rename_at", ["id": r.id]) } }
+                                }
+                            }
+                        }.frame(maxHeight: 145)
+                        .onChange(of: editingId) { _, id in if let id { focus = id } }
+                    }
+                }
+                Text("「Island 程序」和总开关在 Orca 设置 → 插件 → Island for Orca → 详情").font(.system(size: 10.5)).dim(0.5).padding(.bottom, 4)
             }
-            Spacer(minLength: 0)
-            Text("其他设置：Orca 设置 → 插件 → Island for Orca → ⋯ → 详情").font(.system(size: 10.5)).dim(0.5)
-        }.padding(.horizontal, 14).padding(.bottom, 12)
+        }.padding(.horizontal, 14)
     }
 }
+
 
 struct DetailView: View, Equatable {
     let d: Detail, lay: DetailLayout, state: String, status: String, sending: Bool, draft: Binding<String>
@@ -1408,6 +1484,7 @@ final class Island: NSObject, NSMenuDelegate {
         case "toggle_capture": emit(["type": "setting", "key": "hideFromCapture", "value": !model.hideFromCapture])
         case "toggle_direct": emit(["type": "setting", "key": "directJump", "value": !model.directJump])
         case "toggle_idle": emit(["type": "setting", "key": "idleVisible", "value": !model.idleVisible])
+        case "set_pref": if let k = d["key"] as? String { emit(["type": "setting", "key": k, "value": d["value"] ?? false]) }
         case "cancel_answer": withAnimation(Motion.expand) { model.confirmAnswer = false }
         case "rename_from_settings":
             go(.list)
@@ -1625,6 +1702,7 @@ final class Island: NSObject, NSMenuDelegate {
             for p in screens { p.panel.sharingType = hide ? .none : .readOnly }
             model.hideFromCapture = hide
             model.directJump = (config["directJump"] as? Bool) ?? true
+            model.prefs = Prefs(config)
             registerHotkey()
             refresh() // the idle pill appears or disappears with the setting
             if type == "hello" { reportPresence(force: true) }
@@ -1713,7 +1791,7 @@ final class Island: NSObject, NSMenuDelegate {
         case "debug_key": key(UInt32((m["key"] as? Int) ?? 0))
         case "debug_state":
             emit(["type": "state", "mode": "\(model.mode)", "content": "\(model.contentMode)", "peek": model.peek?.id ?? "", "detail": model.detail.id, "status": model.status, "selected": model.selected, "awayBadge": model.awayBadge, "sumTitle": model.sumTitle, "sumLines": model.sumLines, "locked": sessionLocked(), "peekText": model.peekText, "sharing": screens.first.map { $0.panel.sharingType == .none ? "none" : "readOnly" } ?? "", "hover": model.hoverScreen,
-                  "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "top": model.top?.id ?? "", "topState": model.top?.state ?? "", "topCount": model.top.map { pillCount(model, $0) } ?? 0, "editing": model.editingId ?? "", "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
+                  "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "top": model.top?.id ?? "", "topState": model.top?.state ?? "", "topCount": model.top.map { pillCount(model, $0) } ?? 0, "editing": model.editingId ?? "", "prefs": ["preset": model.prefs.preset, "displayMode": model.prefs.displayMode, "minWorkSec": model.prefs.minWorkSec, "hotkey": model.prefs.hotkey], "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
                   "lines": model.lines.map { l -> String in switch l.kind { case .row(let r): return "r:" + r.id; case .section(let n): return "s:" + n; case .group(let n, _, _, let c, _, _): return "g:" + n + "|" + c.map { "\($0.symbol)\($0.n)" }.joined() } }, "hotkey": hotKeys[1] != nil, "navKeys": hotKeys.keys.filter { $0 > 1 }.count, "statusItem": statusItem != nil,
                   "panels": screens.map { ["notch": $0.geo.notch, "barH": $0.geo.barH, "visible": $0.panel.isVisible, "key": $0.panel.isKeyWindow, "canKey": $0.panel.canBecomeKey, "clickThrough": $0.panel.ignoresMouseEvents,
                                            "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "screen": $0.screen.localizedName] }])

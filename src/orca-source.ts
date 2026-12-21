@@ -216,7 +216,7 @@ export type SourceOutput = {
   /** Scopes that still exist (a deleted bot's scope is dropped). */
   scopes(prefix: string, alive: string[]): void
   failedRuns(entries: External[]): void
-  directory(d: { worktrees?: PsWorktree[]; bots?: Bot[]; chats?: Map<string, Chat[]>; icons?: Map<string, string> }): void
+  directory(d: { worktrees?: PsWorktree[]; bots?: Bot[]; chats?: Map<string, Chat[]>; icons?: Map<string, string>; terminals?: Map<string, string> }): void
   log(line: string): void
 }
 
@@ -346,7 +346,11 @@ export class OrcaSource {
       const src = ic?.type === 'image' ? ic.src : ic?.type === 'emoji' ? `emoji:${ic.emoji}` : undefined
       if (typeof r.displayName === 'string' && typeof src === 'string') icons.set(r.displayName, src)
     }
-    if (ps) this.o.out.directory({ worktrees: ps.worktrees ?? [], chats: this.chats, icons })
+    // Every terminal's handle by tab and pane: `worktree ps` rows often come without one.
+    const terms = await this.attempt('terminal list', () => this.o.run(['terminal', 'list']))
+    const terminals = new Map<string, string>()
+    for (const t of (terms?.terminals ?? []) as Any[]) if (typeof t.handle === 'string' && t.tabId && t.leafId) terminals.set(`${t.tabId}:${t.leafId}`, t.handle)
+    if (ps) this.o.out.directory({ worktrees: ps.worktrees ?? [], chats: this.chats, icons, terminals })
   }
 
   private async refreshRest(): Promise<void> {

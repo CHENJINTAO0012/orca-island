@@ -22,6 +22,13 @@ import { parsePrompt } from './tui'
 import { Directory, MINE, buildGroups, fallbackName, secondary, type GroupMode } from './directory'
 
 const EVENTS_KEY = 'rec:events'
+/** Settings the island's ⚙ panel changes itself, by value type. */
+const ISLAND_SETTINGS: Record<string, 'boolean' | 'string' | 'number'> = {
+  allowAnswer: 'boolean', hideFromCapture: 'boolean', directJump: 'boolean', idleVisible: 'boolean', hotkey: 'boolean',
+  record: 'boolean', sounds: 'boolean', systemNotifications: 'boolean', orcaSource: 'boolean',
+  preset: 'string', displayMode: 'string', minWorkSec: 'number'
+}
+const ISLAND_CHOICES: Record<string, string[]> = { preset: ['quiet', 'standard', 'all'], displayMode: ['auto', 'pill', 'menubar', 'auto+menubar'] }
 const ITEMS_KEY = 'island:items'
 const MAX_EVENTS = 3000
 const ORCA_BUNDLE_ID = 'com.stablyai.orca'
@@ -474,7 +481,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const botId = botChat ? dir.bots.find((b) => b.name === bot)?.id : undefined
     store.enrich(i.id, { name, project, workspace, branch, bot, agent, botChat: botChat || undefined, dispatched: dispatched || undefined, tab, openUrl: botId && botUrl(botId), detail: botChat && i.state === 'done' ? p.lastMessage : undefined })
   }
-  const seedFromPs = (worktrees: PsWorktree[]): void => {
+  const seedFromPs = (worktrees: PsWorktree[], terminals: Map<string, string> = new Map()): void => {
     for (const wt of worktrees) {
       for (const a of wt.agents ?? []) {
         if (a.state === 'done') continue
@@ -484,7 +491,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           workspaceId: null,
           workspaceListId: wt.worktreeId.startsWith('folder:') ? wt.worktreeId : wsByPath.get(wt.path ?? ''),
           paneKey: a.paneKey,
-          terminalId: a.address ?? undefined,
+          terminalId: a.address ?? terminals.get(a.paneKey),
           state: a.state,
           title: a.taskTitle ?? a.conversationName ?? a.displayName ?? undefined,
           receivedAt: Date.now(),
@@ -524,7 +531,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (d.worktrees) {
         seeded = true
         // Every refresh re-seeds: a row dropped by mistake, or never seen, comes back within a minute.
-        seedFromPs(d.worktrees)
+        seedFromPs(d.worktrees, d.terminals)
       }
       for (const i of store.items()) applyPlace(i)
     },
@@ -585,7 +592,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   // ---- focus / jump ----------------------------------------------------------------------------
   const focusItem = async (id: string): Promise<unknown> => {
-    const it = store.get(id)
+    // A row of the 已完成 tab outlives its session: jump with what the history kept.
+    const kept = store.history().find((r) => r.id === id)
+    const it = store.get(id) ?? (kept ? ({ ...kept, workspaceId: null } as unknown as Item) : undefined)
     if (!it) return { target: 'orca', exact: false, tried: ['unknown item'] }
     const result = await jump(it, {
       focus: (terminalId) => orca.host.call('terminal.focus', { terminalId }),
@@ -696,6 +705,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     hideFromCapture: settings.hideFromCapture,
     directJump: settings.directJump,
     idleVisible: settings.idleVisible,
+    preset: settings.preset,
+    systemNotifications: settings.systemNotifications,
+    orcaSource: settings.orcaSource,
+    record: settings.record,
+    minWorkSec: settings.minWorkSec,
     allowAnswer: settings.allowAnswer,
     /** The switch is offered only when terminal access was granted. */
     answerGranted: ['terminal:read', 'terminal:send'].every((c) => orca.grantedCapabilities.includes(c)),
@@ -780,12 +794,15 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (power.on) await jumpNext()
         break
       case 'setting': {
-        // Only this one switch is writable from the island; turning it on needs the confirm the
-        // helper shows ("开启后，Island 可以向你的终端输入"), sent back as confirmed: true.
-        // hideFromCapture needs no confirm: either way nothing is read or typed.
-        const key = msg.key
-        if ((key !== 'allowAnswer' && key !== 'hideFromCapture' && key !== 'directJump' && key !== 'idleVisible') || typeof msg.value !== 'boolean') break
-        if (key === 'allowAnswer' && msg.value && msg.confirmed !== true) break
+        // The ⚙ panel writes these itself. allowAnswer still needs the confirm the helper shows
+        // ("开启后，Island 可以向你的终端输入"), sent back as confirmed: true.
+        const key = String(msg.key)
+        const value = msg.value
+        const kind = ISLAND_SETTINGS[key]
+        if (!kind || typeof value !== kind) break
+        if (kind === 'string' && !ISLAND_CHOICES[key].includes(value as string)) break
+        if (kind === 'number' && (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 3600)) break
+        if (key === 'allowAnswer' && value === true && msg.confirmed !== true) break
         try {
           await orca.settings.set(key, msg.value)
           settings[key] = msg.value

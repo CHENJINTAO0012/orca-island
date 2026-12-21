@@ -216,6 +216,9 @@ describe('jump targets', () => {
   test('then the only terminal; several are never guessed; then the workspace', async () => {
     const one = host({ terminals: async () => [{ id: 't5' }] })
     assert.equal((await jump(item(), one.h)).terminalId, 't5')
+    const left = host({ terminals: async () => [{ id: 't5' }] })
+    left.h.focus = dead(left.calls)
+    assert.deepEqual((await jump(item({ terminalId: 'old' }), left.h)).target, 'workspace', 'a row whose terminal closed never lands on the one left')
     const two = host({ terminals: async () => [{ id: 't5' }, { id: 't6' }] })
     two.h.focus = dead(two.calls)
     const r = await jump(item({ terminalId: 'old' }), two.h)
@@ -370,8 +373,9 @@ describe('detail view and answering', () => {
     const send = (m: Record<string, unknown>) => w.worker.request('island.helperMsg' as never, m as never)
     await send({ type: 'setting', key: 'allowAnswer', value: true })
     assert.notEqual(w.host.data().settings.allowAnswer, true, 'no confirm, no change')
-    await send({ type: 'setting', key: 'record', value: true, confirmed: true })
-    assert.notEqual(w.host.data().settings.record, true, 'no other setting is writable from the island')
+    // The master switch and the helper kind stay in Orca's own plugin settings.
+    await send({ type: 'setting', key: 'enabled', value: false, confirmed: true })
+    assert.notEqual(w.host.data().settings.enabled, false, 'no Orca-only setting is writable from the island')
     await send({ type: 'setting', key: 'allowAnswer', value: true, confirmed: true })
     assert.equal(w.host.data().settings.allowAnswer, true)
     await send({ type: 'setting', key: 'allowAnswer', value: false })
@@ -420,6 +424,17 @@ describe('detail view and answering', () => {
     assert.equal(w.host.data().settings.idleVisible, true)
     await send({ type: 'setting', key: 'idleVisible', value: false })
     assert.equal(w.host.data().settings.idleVisible, false)
+  })
+  test('reminder, placement and shortcut settings: writable from the island, bad values refused', async () => {
+    const w = await up()
+    const send = (m: Record<string, unknown>) => w.worker.request('island.helperMsg' as never, m as never)
+    await send({ type: 'setting', key: 'preset', value: 'all' })
+    await send({ type: 'setting', key: 'displayMode', value: 'menubar' })
+    await send({ type: 'setting', key: 'minWorkSec', value: 45 })
+    await send({ type: 'setting', key: 'record', value: true })
+    assert.deepEqual([w.host.data().settings.preset, w.host.data().settings.displayMode, w.host.data().settings.minWorkSec, w.host.data().settings.record], ['all', 'menubar', 45, true])
+    for (const bad of [{ key: 'preset', value: 'nonsense' }, { key: 'minWorkSec', value: 9999 }, { key: 'enabled', value: false }, { key: 'orcaCli', value: '/bin/sh' }]) await send({ type: 'setting', ...bad })
+    assert.deepEqual([w.host.data().settings.preset, w.host.data().settings.minWorkSec, w.host.data().settings.enabled, w.host.data().settings.orcaCli], ['all', 45, undefined, undefined])
   })
   test('closing a terminal in the focused workspace clears its prompt from the island', async () => {
     const w = await up()
@@ -628,13 +643,21 @@ test('real helper: hidden views draw nothing (no ghost of the list under a peek 
     }
     b.send({ type: 'peek', id: 'a', ttlMs: 60000 })
     await tick(1200)
-    const path = join(tmpdir(), `orca-island-test-${process.pid}-ghost${n}.png`)
-    if (existsSync(path)) unlinkSync(path)
-    const k = msgs.length
-    b.send({ type: 'snap', path, lit: true }) // answers "snapped" once the file is written
-    for (let i = 0; i < 200 && !msgs.slice(k).some((m) => m.type === 'snapped'); i++) await tick(20)
+    // The entrance animation takes longer on a busy machine: snap until two frames in a row match.
+    let last: { w: number; h: number; px: Uint8Array } | undefined
+    for (let k = 0; k < 8; k++) {
+      const path = join(tmpdir(), `orca-island-test-${process.pid}-ghost${n}-${k}.png`)
+      if (existsSync(path)) unlinkSync(path)
+      const at = msgs.length
+      b.send({ type: 'snap', path, lit: true }) // answers "snapped" once the file is written
+      for (let i = 0; i < 200 && !msgs.slice(at).some((m) => m.type === 'snapped'); i++) await tick(20)
+      const now = readPng(path)
+      const settled = last && last.w === now.w && last.h === now.h && Buffer.from(last.px).equals(Buffer.from(now.px))
+      last = now
+      if (settled) break
+    }
     b.stop()
-    return readPng(path)
+    return last!
   }
   const a = await shot(true, 1)
   const b = await shot(false, 2)
@@ -760,13 +783,18 @@ test('real helper: direct jump setting jumps on row click instead of opening the
   b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
   await tick(400)
   b.send({ type: 'debug_act', action: 'open', data: { id: 'a' } })
-  await tick(100)
+  for (let i = 0; i < 150 && !msgs.some((m) => m.type === 'clicked' && m.action === 'jump'); i++) await tick(20)
   const click = msgs.filter((m) => m.type === 'clicked').at(-1)
   assert.deepEqual([click?.action, click?.id], ['jump', 'a'])
-  b.send({ type: 'debug_state' })
-  for (let i = 0; i < 100 && !msgs.some((m) => m.type === 'state'); i++) await tick(20)
-  const s = msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string }
-  assert.equal(s.mode, 'pill', 'list closes after a direct jump')
+  // Collapsing is staged (content fades first, the shape follows 80 ms later): ask until it is done.
+  let mode = ''
+  for (let i = 0; i < 100 && mode !== 'pill'; i++) {
+    const n = msgs.filter((m) => m.type === 'state').length
+    b.send({ type: 'debug_state' })
+    for (let j = 0; j < 50 && msgs.filter((m) => m.type === 'state').length === n; j++) await tick(20)
+    mode = (msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string }).mode
+  }
+  assert.equal(mode, 'pill', 'list closes after a direct jump')
   b.stop()
 })
 
@@ -839,6 +867,32 @@ test('real helper: with nothing to report the island hides, unless the idle pill
     assert.equal(s.mode, idleVisible ? 'pill' : 'hidden', `idleVisible=${idleVisible}`)
     b.stop()
   }
+})
+
+test('real helper: the ⚙ panel shows the settings the worker sent and writes a choice back', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-prefs.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  const state = async () => {
+    const n = msgs.filter((m) => m.type === 'state').length
+    b.send({ type: 'debug_state' })
+    for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
+    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string; prefs: Record<string, unknown> }
+  }
+  b.send({ type: 'config', config: { preset: 'all', minWorkSec: 45 } })
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
+  b.send({ type: 'debug_act', action: 'settings', data: {} })
+  await tick(300)
+  const s = await state()
+  assert.deepEqual([s.mode, s.prefs.preset, s.prefs.minWorkSec, s.prefs.displayMode, s.prefs.hotkey], ['settings', 'all', 45, 'auto', false], 'the panel shows what the worker sent')
+  b.send({ type: 'debug_act', action: 'set_pref', data: { key: 'preset', value: 'quiet' } })
+  b.send({ type: 'debug_act', action: 'set_pref', data: { key: 'minWorkSec', value: 50 } })
+  await tick(150)
+  const written = msgs.filter((m) => m.type === 'setting') as unknown as { key: string; value: unknown }[]
+  assert.deepEqual(written.slice(-2).map((m) => [m.key, m.value]), [['preset', 'quiet'], ['minWorkSec', 50]])
+  b.stop()
 })
 
 test('real helper: renaming the selected row from settings sends the new name and leaves edit mode', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {

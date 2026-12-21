@@ -66,6 +66,19 @@ test('helper off (non-macOS path): needs-you falls back to L3 notifications.show
   await worker.deactivate()
 })
 
+test('jump: a finished row still lands on its terminal after its session left the store', async () => {
+  const host = mockHost({ settings: { helper: 'off', record: false }, results })
+  const worker = await mountWorker(main, { host })
+  await tick(50)
+  await worker.emit('agent.status.changed', ev('working', { mainAgent: { state: 'working', stateStartedAt: Date.now() - 60_000 } }))
+  await worker.emit('agent.status.changed', ev('done'))
+  await tick(3500)
+  assert.deepEqual(await worker.request('island.terminalClosed' as never, { terminalId: 't1' } as never), { removed: ['s:s1'] })
+  await worker.request('island.jump' as never, { id: 's:s1' } as never)
+  assert.deepEqual(host.callsOf('terminal.focus').at(-1), { terminalId: 't1' })
+  await worker.deactivate()
+})
+
 test('cancellation is silent end to end', async () => {
   const host = mockHost({ settings: { helper: 'off' }, results })
   const worker = await mountWorker(main, { host })

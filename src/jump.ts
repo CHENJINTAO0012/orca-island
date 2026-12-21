@@ -61,9 +61,11 @@ export async function jump(i: Item, h: JumpHost): Promise<JumpResult> {
       const list = i.sessionId ? await h.agents(ws).catch(() => []) : []
       const found = list.find((a) => a.sessionId === i.sessionId)?.terminalId
       if (await tryFocus(found, 'agents.list')) return h.setTerminal(found!), { target: 'terminal', exact: true, terminalId: found!, tried }
-      // The terminal list has no session ids: only a workspace's single terminal is no guess.
+      // The terminal list has no session ids: only a workspace's single terminal is no guess —
+      // unless the row names a terminal that has since closed: the one left is not it.
       const terms = await h.terminals(ws).catch(() => [])
-      if (terms.length === 1 && (await tryFocus(terms[0].id, 'only terminal'))) return { target: 'terminal', exact: false, terminalId: terms[0].id, tried }
+      const gone = !!i.terminalId && terms.length > 0 && !terms.some((x) => x.id === i.terminalId)
+      if (terms.length === 1 && !gone && (await tryFocus(terms[0].id, 'only terminal'))) return { target: 'terminal', exact: false, terminalId: terms[0].id, tried }
       if (i.terminalId && terms.length && !terms.some((x) => x.id === i.terminalId)) h.setTerminal(null)
     }
   }
