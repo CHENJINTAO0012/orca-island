@@ -4,8 +4,8 @@
   "id": "agent-island",
   "publisher": "houpe",
   "name": "Island for Orca",
-  "version": "1.0.7",
-  "description": "A fork of Leo-Ni88/orca-island (MIT). A notch-style island for Orca on macOS: see which agents need you, finished or failed at a glance, and jump straight to them. This fork adds a narrower pill, an animated running indicator, a 已完成 tab for finished sessions, session renaming and a direct-jump switch.",
+  "version": "1.0.8",
+  "description": "A fork of Leo-Ni88/orca-island (MIT). macOS 14+: full notch-style island for Orca—see which agents need you, finished or failed at a glance, and jump straight to them. Windows/Linux: installable with status bar summaries, system notifications, bot/terminal jumps and session renaming (no native island UI yet). This fork adds a narrower pill, an animated running indicator, a 已完成 tab, session renaming and a direct-jump switch.",
   "author": {
     "name": "Leo-Ni88",
     "url": "https://github.com/Leo-Ni88"
