@@ -251,6 +251,8 @@ final class Model: ObservableObject {
     @Published var allowAnswer = false
     @Published var hideFromCapture = true
     @Published var directJump = false
+    /// Keep a small pill on screen when there is nothing to report, so the settings stay reachable.
+    @Published var idleVisible = false
     @Published var answerGranted = false
     /// Waiting for the second click that turns answering on.
     @Published var confirmAnswer = false
@@ -476,7 +478,7 @@ struct IslandView: View {
                 default: EmptyView()
                 }
                 mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, editingId: m.editingId, draft: $m.draft, act: act).equatable() }
-                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
+                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, idle: m.idleVisible, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
             .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop))
@@ -519,6 +521,10 @@ struct IslandView: View {
     }
 
     // ---- pill: tight around the notch, icon and count on the left wing, age on the right; title too on a normal screen
+    /// Nothing to report: the pill only keeps the settings reachable.
+    var idleGear: some View {
+        Image(systemName: "gearshape").font(.system(size: 11, weight: .medium)).foregroundColor(.white.opacity(0.55)).frame(width: 22, height: 18)
+    }
     var pill: some View {
         let t = m.top
         let n = t.map { pillCount(m, $0) } ?? 0
@@ -558,10 +564,19 @@ struct IslandView: View {
                         if !m.awayBadge.isEmpty { awayMark(m.awayBadge) }
                     }.padding(.horizontal, 12)
                 }
+            } else if geo.notch {
+                let wing = (width - geo.notchW) / 2
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: wing)
+                    Color.clear.frame(width: geo.notchW)
+                    idleGear.frame(width: wing, alignment: .center)
+                }
+            } else {
+                HStack(spacing: 0) { Spacer(minLength: 0); idleGear }.padding(.horizontal, 12)
             }
         }
         .frame(width: width, height: geo.barH)
-        .contentShape(Rectangle()).onTapGesture { act("pill", ["screen": screen]) }
+        .contentShape(Rectangle()).onTapGesture { act(m.items.isEmpty ? "settings" : "pill", ["screen": screen]) }
     }
 
     func countText(_ n: Int, _ t: Item) -> some View {
@@ -814,7 +829,7 @@ struct ListView: View, Equatable {
 struct RenameRow: Identifiable, Equatable { let id, title, meta: String }
 
 struct SettingsView: View {
-    let allow: Bool, granted: Bool, confirming: Bool, hide: Bool, direct: Bool
+    let allow: Bool, granted: Bool, confirming: Bool, hide: Bool, direct: Bool, idle: Bool
     let renameRows: [RenameRow]
     let editingId: String?
     @Binding var draft: String
@@ -871,6 +886,16 @@ struct SettingsView: View {
                 Capsule().fill(direct ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
                     .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: direct ? 8 : -8)).contentShape(Rectangle())
                     .onTapGesture { act("toggle_direct", [:]) }
+            }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("空闲时也显示小岛").font(.system(size: 12.5, weight: .semibold))
+                    Text("没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏").font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                Capsule().fill(idle ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
+                    .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: idle ? 8 : -8)).contentShape(Rectangle())
+                    .onTapGesture { act("toggle_idle", [:]) }
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("重命名会话").font(.system(size: 12.5, weight: .semibold))
@@ -1162,7 +1187,7 @@ final class Island: NSObject, NSMenuDelegate {
     /// After any data change: show or hide the panels, keep views' identity.
     func refresh(force: Bool = false) {
         renderStatusItem()
-        if model.items.isEmpty {
+        if model.items.isEmpty && !model.idleVisible {
             if model.mode != .hidden { go(.hidden) }
             tickTimer?.invalidate(); tickTimer = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -1219,14 +1244,14 @@ final class Island: NSObject, NSMenuDelegate {
         model.editingId = nil // a half-typed rename must not come back as an empty title next time
         model.draft = ""; model.status = ""; model.sending = false
         let seen = model.groups.isEmpty ? Array(model.items.keys) : model.groups.filter { !$0.collapsed }.flatMap { $0.sections.flatMap { $0.ids } }
-        go(model.items.isEmpty ? .hidden : .pill)
+        go(model.items.isEmpty && !model.idleVisible ? .hidden : .pill)
         emit(["type": "list", "open": false])
         emit(["type": "collapsed", "ids": seen, "seen": true])
         DispatchQueue.main.async { self.updateMouse() }
     }
 
     func back() {
-        if model.mode == .settings { model.confirmAnswer = false; model.editingId = nil; go(.list); navKeys(true) }
+        if model.mode == .settings { model.confirmAnswer = false; model.editingId = nil; go(model.items.isEmpty ? .pill : .list); navKeys(true) }
         else if model.mode == .detail { releaseKey(); model.draft = ""; model.status = ""; model.sending = false; detailSeq += 1; model.detail.id = ""; go(.list); navKeys(true) } else { close() }
     }
 
@@ -1298,7 +1323,7 @@ final class Island: NSObject, NSMenuDelegate {
     }
     func endPeek() {
         peekTimer?.invalidate(); peekTimer = nil
-        if model.mode == .peek { go(model.items.isEmpty ? .hidden : .pill); DispatchQueue.main.asyncAfter(deadline: motionDelay(0.4)) { [weak self] in if self?.model.mode != .peek { self?.model.peek = nil } } }
+        if model.mode == .peek { go(model.items.isEmpty && !model.idleVisible ? .hidden : .pill); DispatchQueue.main.asyncAfter(deadline: motionDelay(0.4)) { [weak self] in if self?.model.mode != .peek { self?.model.peek = nil } } }
     }
 
     /// Ids leaving in a staggered collapse; a worker `remove` for one of them is left to the stagger.
@@ -1359,6 +1384,7 @@ final class Island: NSObject, NSMenuDelegate {
             emit(["type": "setting", "key": "allowAnswer", "value": true, "confirmed": true])
         case "toggle_capture": emit(["type": "setting", "key": "hideFromCapture", "value": !model.hideFromCapture])
         case "toggle_direct": emit(["type": "setting", "key": "directJump", "value": !model.directJump])
+        case "toggle_idle": emit(["type": "setting", "key": "idleVisible", "value": !model.idleVisible])
         case "cancel_answer": withAnimation(Motion.expand) { model.confirmAnswer = false }
         case "rename_from_settings":
             go(.list)
@@ -1562,6 +1588,7 @@ final class Island: NSObject, NSMenuDelegate {
             let before = displayMode
             if let c = m["config"] as? [String: Any] { for (k, v) in c { config[k] = v } }
             withAnimation(Motion.expand) { model.allowAnswer = (config["allowAnswer"] as? Bool) ?? false; model.answerGranted = (config["answerGranted"] as? Bool) ?? false }
+            model.idleVisible = (config["idleVisible"] as? Bool) ?? false
             if type == "hello" || before != displayMode { rebuild() }
             // Applies at once, without rebuilding the panels or restarting the helper.
             let hide = config["hideFromCapture"] as? Bool ?? true
@@ -1569,6 +1596,7 @@ final class Island: NSObject, NSMenuDelegate {
             model.hideFromCapture = hide
             model.directJump = (config["directJump"] as? Bool) ?? true
             registerHotkey()
+            refresh() // the idle pill appears or disappears with the setting
             if type == "hello" { reportPresence(force: true) }
         case "upsert":
             guard let d = m["item"] as? [String: Any], let it = parseItem(d) else { return }

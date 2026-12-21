@@ -236,6 +236,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     orcaSource: boolean
     orcaCli: string
     directJump: boolean
+  idleVisible: boolean
     allowAnswer: boolean
     /** 启用 Island: the master switch, mirrored from `power` (either one changes both). */
     enabled: boolean
@@ -253,6 +254,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     orcaSource: true,
     orcaCli: '',
     directJump: true,
+  idleVisible: false,
     allowAnswer: false,
     enabled: true
   }
@@ -685,6 +687,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     hotkey: settings.hotkey,
     hideFromCapture: settings.hideFromCapture,
     directJump: settings.directJump,
+    idleVisible: settings.idleVisible,
     allowAnswer: settings.allowAnswer,
     /** The switch is offered only when terminal access was granted. */
     answerGranted: ['terminal:read', 'terminal:send'].every((c) => orca.grantedCapabilities.includes(c)),
@@ -764,7 +767,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         // helper shows ("开启后，Island 可以向你的终端输入"), sent back as confirmed: true.
         // hideFromCapture needs no confirm: either way nothing is read or typed.
         const key = msg.key
-        if ((key !== 'allowAnswer' && key !== 'hideFromCapture' && key !== 'directJump') || typeof msg.value !== 'boolean') break
+        if ((key !== 'allowAnswer' && key !== 'hideFromCapture' && key !== 'directJump' && key !== 'idleVisible') || typeof msg.value !== 'boolean') break
         if (key === 'allowAnswer' && msg.value && msg.confirmed !== true) break
         try {
           await orca.settings.set(key, msg.value)

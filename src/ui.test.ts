@@ -413,6 +413,14 @@ describe('detail view and answering', () => {
     await send({ type: 'setting', key: 'directJump', value: true })
     assert.equal(w.host.data().settings.directJump, true)
   })
+  test('idle pill switch: writable from the island, no confirm', async () => {
+    const w = await up()
+    const send = (m: Record<string, unknown>) => w.worker.request('island.helperMsg' as never, m as never)
+    await send({ type: 'setting', key: 'idleVisible', value: true })
+    assert.equal(w.host.data().settings.idleVisible, true)
+    await send({ type: 'setting', key: 'idleVisible', value: false })
+    assert.equal(w.host.data().settings.idleVisible, false)
+  })
   test('closing a terminal in the focused workspace clears its prompt from the island', async () => {
     const w = await up()
     await w.worker.emit('workspace.changed', { context: { workspaceId: 'identity:ws', branch: 'main', displayName: 'ws', terminals: [{ id: 't9' }, { id: 'tx' }] } })
@@ -763,6 +771,23 @@ test('real helper: closing the island while renaming leaves no row in edit mode'
   const s = await state()
   assert.deepEqual([s.mode, s.editing], ['list', '']) // the row shows its title, not an empty field
   b.stop()
+})
+
+test('real helper: with nothing to report the island hides, unless the idle pill is switched on', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  for (const idleVisible of [false, true]) {
+    const msgs: HelperMsg[] = []
+    const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-idle-${idleVisible}.lock` }, config: () => ({ hotkey: false, directJump: true, idleVisible }), log: () => {}, onMessage: (m) => msgs.push(m) })
+    onExit.push(() => b.stop())
+    b.start()
+    for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+    await tick(400)
+    const n = msgs.filter((m) => m.type === 'state').length
+    b.send({ type: 'debug_state' })
+    for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
+    const s = msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string }
+    assert.equal(s.mode, idleVisible ? 'pill' : 'hidden', `idleVisible=${idleVisible}`)
+    b.stop()
+  }
 })
 
 test('real helper: renaming the selected row from settings sends the new name and leaves edit mode', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {

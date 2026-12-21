@@ -4,7 +4,7 @@
   "id": "agent-island",
   "publisher": "leo-ni88",
   "name": "Island for Orca",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "A notch-style island for Orca on macOS: see which agents need you, finished or failed at a glance, and jump straight to them.",
   "author": {
     "name": "Leo-Ni88",
@@ -268,6 +268,13 @@
         "description": "开启后点击列表里的条目立即跳到 Orca；关闭时先打开详情，再点「去 Orca」（二次确认）。",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "idleVisible",
+        "title": "空闲时也显示小岛",
+        "description": "开启后没有任务时也保留一个只带齿轮的小胶囊；关闭时完全隐藏。",
+        "type": "boolean",
+        "default": false
       },
       {
         "key": "allowAnswer",

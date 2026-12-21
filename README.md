@@ -77,7 +77,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 | 行右侧 × | 已结束的行：移除；等你的行：隐藏 30 分钟；几秒内可以「撤销」 |
 | 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
 | 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
-| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转；下面列出全部会话，点一条就能改名 |
+| 顶部 ⚙ | 小岛内设置：是否允许直接回答、截图和录屏时是否隐藏、点击条目是否直接跳转、空闲时是否显示小岛；下面列出全部会话，点一条就能改名 |
 | 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
 
 ![行右侧的操作：↗ 跳到 Orca](docs/screenshots/row-actions.png)
@@ -121,10 +121,13 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 - **列表里重命名会话。** 打开 ⚙ 设置面板，所有会话都列在「重命名会话」下面，点哪条就改哪条的标题，回车保存，Esc 取消，关掉小岛也会取消。改的是 Orca 自己的终端标签页标题，所以 Orca 的标签页、侧栏和历史里的名字一起变。
 - **「点击条目直接跳转」开关（默认开）。** 开：点一行直接跳到 Orca；关：先打开详情，再点「去 Orca」。小岛 ⚙ 和 Orca 的插件设置里都能改。
+- **「空闲时也显示小岛」开关（默认关）。** 开：没有任何任务时也留一个只带齿轮的小胶囊，点它打开设置；关：像原来一样完全隐藏。
 - **打开小岛时重新读取 Orca 的项目列表。** 在 Orca 里改了项目图标、项目名或工作区，下次打开小岛就是新的。
 
 **修掉的问题**
 
+- **运行中的任务会从小岛里消失。** 原来对账只认会话 id，从 `orca worktree ps` 同步来的行（只有终端 id）对不上就被删掉，查询失败时还会把该工作区运行中的行全删。现在会话 id、终端 id、面板任一对上就保留，查询失败一律保留，`worktree ps` 仍列为运行中的面板也不会被删。
+- **被误删或一开始没抓到的任务不会自己回来。** 现在每次读取 Orca 目录（每 60 秒，点开小岛时也会）都重新补种，最多 1 分钟回来；长时间没动静的运行行 3 分钟就向 Orca 核实（原 20 分钟）。
 - **已经在跑的终端 agent 会被漏掉。** 原来没有 `mainAgent` 的终端会话不会同步进小岛，会出现「明明 3 个在跑，只显示 2 个」。
 - **已读的完成项会压过运行中的项。** 原来胶囊可能显示「0」加一段不相干的时长；现在排序和计数都只把进行中的和未读的完成项排在前面。
 - **重命名到一半关掉小岛，那一行下次打开会变成空白输入框。** 现在关闭、返回或打开详情时都会结束重命名。
@@ -133,8 +136,8 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 **测试和文档**
 
-- 自动化测试从 173 条加到 176 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致。
-- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.4。
+- 自动化测试从 173 条加到 182 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来。
+- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.5。
 
 ## 安装
 
@@ -197,6 +200,7 @@ Windows 和 Linux 尚未测试。从代码看：
 | 命令行工具 orca 的路径 | 空 | 留空时使用 Orca.app 自带的 |
 | 记录事件 | 关 | 把原始的 agent 和工作区事件存入插件存储，用于报告问题 |
 | 点击条目直接跳转 | **开** | 打开时点击条目立即跳到 Orca；关闭时先打开详情，再点「去 Orca」确认 |
+| 空闲时也显示小岛 | **关** | 开启后没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏 |
 | 允许在 Island 中直接回答 | **关** | 开启时还需要在小岛的 ⚙ 里确认 |
 
 ## 外接屏幕上看不到小岛
@@ -367,10 +371,13 @@ Against upstream (`0f4bf02`) this fork changes 14 files, about +930 / −240 lin
 
 - **Rename a session from the list.** The ⚙ panel lists every session under "重命名会话"; click one to turn its title into a field, Enter saves, Esc cancels, and so does closing the island. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
 - **"点击条目直接跳转" switch (on by default).** On: a click jumps straight to Orca. Off: the detail opens first, then "去 Orca". Available in the island's ⚙ panel and in Orca's plugin settings.
+- **"空闲时也显示小岛" switch (off by default).** On: with nothing to report a small pill with only a gear stays on screen, and clicking it opens the settings. Off: the island hides completely, as before.
 - **Opening the island re-reads Orca's projects**, so an icon, name or worktree changed in Orca shows up at once.
 
 **Fixes**
 
+- **A running task could vanish from the island.** Reconciliation only matched session ids, so rows seeded from `orca worktree ps` (which carry a terminal id) were dropped, and a failed lookup dropped every running row of the workspace. Now a row is kept when its session id, terminal id or pane matches, a failed lookup keeps everything, and a pane `worktree ps` still lists as running is never dropped.
+- **A wrongly removed or never seen task did not come back.** Every directory read (every 60 s, and on opening the island) now re-seeds, so it returns within a minute; a silent running row is checked with Orca after 3 minutes instead of 20.
 - **Terminal agents that were already running were missed** (no `mainAgent`), which showed "2 running" while 3 were running.
 - **A read "done" row outranked running rows**, so the pill could show "0" with an unrelated age; ranking and counting now put active and unread rows first.
 - **Closing the island mid-rename left that row as an empty field** next time; closing, going back or opening a detail now ends the rename.
@@ -379,8 +386,8 @@ Against upstream (`0f4bf02`) this fork changes 14 files, about +930 / −240 lin
 
 **Tests and docs**
 
-- Automated tests grew from 173 to 176: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, and equal optical size of ⏻ and ⚙.
-- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.4.
+- Automated tests grew from 173 to 182: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, and equal optical size of ⏻ and ⚙.
+- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.5.
 
 ![The list](docs/screenshots/list.png)
 
@@ -447,6 +454,7 @@ In Orca's plugin settings, under Island for Orca:
 | 命令行工具 orca 的路径 (orcaCli) | empty | Path to the `orca` CLI; empty uses the one inside Orca.app |
 | 记录事件 (record) | off | Stores raw agent and workspace events in plugin storage, for bug reports |
 | 点击条目直接跳转 (direct jump) | **on** | A row click jumps to Orca at once; off opens the row first, then 「去 Orca」 |
+| 空闲时也显示小岛 (idle pill) | **off** | With nothing to report a small gear-only pill stays on screen; off hides the island completely |
 | 允许在 Island 中直接回答 (answering) | **off** | Also needs your confirmation in the island's ⚙ |
 
 #### Island missing on an external screen
