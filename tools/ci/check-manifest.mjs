@@ -3,8 +3,9 @@
 import { readFileSync, statSync, existsSync, lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
-const root = new URL('../..', import.meta.url).pathname
+const root = fileURLToPath(new URL('../..', import.meta.url))
 const m = JSON.parse(readFileSync(join(root, 'orca-plugin.json'), 'utf8'))
 const errors = []
 const need = (ok, msg) => ok || errors.push(msg)

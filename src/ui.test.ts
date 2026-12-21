@@ -729,7 +729,7 @@ test('real helper: ↗ in the open list, then the tab hint: the list closes and 
 
 test('real helper: a working indicator rotates between snapshots', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
   const msgs: HelperMsg[] = []
-  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-spin.lock` }, config: () => ({ hotkey: false }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-spin.lock` }, config: () => ({ hotkey: false, reduceMotion: false }), log: () => {}, onMessage: (m) => msgs.push(m) })
   onExit.push(() => b.stop())
   b.start()
   for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
