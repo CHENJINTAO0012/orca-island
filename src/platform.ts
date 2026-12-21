@@ -1,7 +1,7 @@
 // Platform defaults for the Orca CLI, its data directory, and opening bot links.
 // Kept pure so the Windows/Linux behaviour is testable on any machine.
 import { homedir } from 'node:os'
-import { join, win32 } from 'node:path'
+import { posix, win32 } from 'node:path'
 
 type Env = Record<string, string | undefined>
 export type Command = { cmd: string; args: string[]; windowsVerbatimArguments?: boolean }
@@ -17,13 +17,13 @@ export const defaultCli = (platform: NodeJS.Platform = process.platform, env: En
 
 export const orcaUserData = (platform: NodeJS.Platform = process.platform, env: Env = process.env): string | undefined => {
   if (env.ORCA_USER_DATA_PATH) return env.ORCA_USER_DATA_PATH
-  if (platform === 'darwin') return join(env.HOME || homedir(), 'Library', 'Application Support', 'orca')
+  if (platform === 'darwin') return posix.join(env.HOME || homedir(), 'Library', 'Application Support', 'orca')
   if (platform === 'win32') {
     const roaming = env.APPDATA || (env.USERPROFILE ? win32.join(env.USERPROFILE, 'AppData', 'Roaming') : undefined)
     return roaming ? win32.join(roaming, 'orca') : undefined
   }
-  const base = env.XDG_CONFIG_HOME || (env.HOME ? join(env.HOME, '.config') : undefined)
-  return base ? join(base, 'orca') : undefined
+  const base = env.XDG_CONFIG_HOME || (env.HOME ? posix.join(env.HOME, '.config') : undefined)
+  return base ? posix.join(base, 'orca') : undefined
 }
 
 // Windows launchers need PATH/SystemRoot/ComSpec and friends; everything else is stripped, and the
