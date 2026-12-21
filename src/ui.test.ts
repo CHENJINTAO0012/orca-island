@@ -727,7 +727,8 @@ test('real helper: ↗ in the open list, then the tab hint: the list closes and 
   b.stop()
 })
 
-test('real helper: a working indicator rotates between snapshots', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+// GitHub's macOS runner has Reduce Motion on, where the helper deliberately holds the spinner still.
+test('real helper: a working indicator rotates between snapshots', { skip: process.platform !== 'darwin' || !existsSync(bin) || !!process.env.CI } as never, async () => {
   const msgs: HelperMsg[] = []
   const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-spin.lock` }, config: () => ({ hotkey: false, reduceMotion: false }), log: () => {}, onMessage: (m) => msgs.push(m) })
   onExit.push(() => b.stop())
