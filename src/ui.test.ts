@@ -756,7 +756,7 @@ test('real helper: direct jump setting jumps on row click instead of opening the
   onExit.push(() => b.stop())
   b.start()
   for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
-  b.send({ type: 'upsert', item: { id: 'a', title: 'a', state: 'needs_you' } })
+  b.send({ type: 'upsert', item: { id: 'a', title: 'a', state: 'working' } })
   b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
   await tick(400)
   b.send({ type: 'debug_act', action: 'open', data: { id: 'a' } })
@@ -767,6 +767,32 @@ test('real helper: direct jump setting jumps on row click instead of opening the
   for (let i = 0; i < 100 && !msgs.some((m) => m.type === 'state'); i++) await tick(20)
   const s = msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string }
   assert.equal(s.mode, 'pill', 'list closes after a direct jump')
+  b.stop()
+})
+
+test('real helper: a row that needs you opens the detail even with direct jump on, and a finished row jumps', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-needs.lock` }, config: () => ({ hotkey: false, directJump: true }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  b.send({ type: 'upsert', item: { id: 'n', title: '需要你', state: 'needs_you', detail: '入口放在哪？' } })
+  b.send({ type: 'history', rows: [{ id: 'h1', title: '修好了', state: 'done', finishedAt: Date.now() - 60_000 }] })
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
+  await tick(400)
+  b.send({ type: 'debug_act', action: 'open', data: { id: 'n' } })
+  await tick(150)
+  b.send({ type: 'debug_state' })
+  for (let i = 0; i < 100 && !msgs.some((m) => m.type === 'state'); i++) await tick(20)
+  const open = msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string }
+  assert.equal(open.mode, 'detail', 'a needs-you row is handled in the island, not jumped away')
+  assert.equal(msgs.filter((m) => m.type === 'clicked' && m.action === 'jump').length, 0, 'nothing is jumped away')
+  b.send({ type: 'debug_act', action: 'set_mode', data: { mode: 'done' } })
+  await tick(150)
+  b.send({ type: 'debug_act', action: 'open', data: { id: 'h1' } })
+  await tick(100)
+  const click = msgs.filter((m) => m.type === 'clicked').at(-1)
+  assert.deepEqual([click?.action, click?.id], ['jump', 'h1'])
   b.stop()
 })
 

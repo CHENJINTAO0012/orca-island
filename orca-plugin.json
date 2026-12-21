@@ -265,7 +265,7 @@
       {
         "key": "directJump",
         "title": "点击条目直接跳转",
-        "description": "开启后点击列表里的条目立即跳到 Orca；关闭时先打开详情，再点「去 Orca」（二次确认）。",
+        "description": "开启后点击列表里的条目立即跳到 Orca（「需要你」的条目仍先打开详情，便于处理）；关闭时先打开详情，再点「去 Orca」（二次确认）。",
         "type": "boolean",
         "default": true
       },

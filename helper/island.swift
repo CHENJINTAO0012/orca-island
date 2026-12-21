@@ -901,7 +901,7 @@ struct SettingsView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("点击条目直接跳转").font(.system(size: 12.5, weight: .semibold))
-                    Text("开启后点击条目立即跳到 Orca；关闭时先打开详情再确认").font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
+                    Text("开启后点击条目立即跳到 Orca，需要你处理的条目仍先打开详情；关闭时都先打开详情再确认").font(.system(size: 11)).dim(0.65).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
                 Capsule().fill(direct ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
@@ -1425,9 +1425,15 @@ final class Island: NSObject, NSMenuDelegate {
             model.editingId = nil; releaseKey()
             if let id = d["id"] as? String, !name.isEmpty { emit(["type": "clicked", "action": "rename", "id": id, "name": name]) }
         case "open":
-            guard let id = d["id"] as? String, let it = model.items[id] else { return }
-            if model.directJump {
-                // Setting on: a click jumps at once instead of opening the detail for confirmation.
+            guard let id = d["id"] as? String else { return }
+            guard let it = model.items[id] else {
+                // A row of the 已完成 tab: its session already left the list, so a click goes straight to Orca.
+                if model.directJump, model.history.contains(where: { $0.id == id }) { activateOrca(); emit(["type": "clicked", "action": "jump", "id": id]); close() }
+                return
+            }
+            if model.directJump, it.state != "needs_you" {
+                // Setting on: a click jumps at once instead of opening the detail. A row that needs you still opens
+                // the detail, because that is where it gets handled.
                 activateOrca()
                 emit(["type": "clicked", "action": "jump", "id": id])
                 close()

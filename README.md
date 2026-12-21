@@ -72,7 +72,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 | 位置 | 能做什么 |
 |---|---|
-| 点一行 | 直接跳到 Orca 里对应的终端（可在设置里改成先看详情） |
+| 点一行 | 直接跳到 Orca 里对应的终端（可在设置里改成先看详情）；「需要你」的行始终先打开详情，问题、选项和来源都在这里看 |
 | 行右侧 ↗ | 跳到 Orca |
 | 行右侧 × | 已结束的行：移除；等你的行：隐藏 30 分钟；几秒内可以「撤销」 |
 | 顶部「已完成」页签 | 最近一天内结束的会话（最新在上），包括已读后从列表消失的；点一行或 ↗ 跳到 Orca，× 移除，底部「清空已完成」清空这一页 |
@@ -202,7 +202,7 @@ Windows 和 Linux 尚未测试。从代码看：
 | 显示 Orca 的待你决定 | 开 | 通过 `orca` 命令行读取 bot 问题、插件授权、失败的自动化、编排关卡 |
 | 命令行工具 orca 的路径 | 空 | 留空时使用 Orca.app 自带的 |
 | 记录事件 | 关 | 把原始的 agent 和工作区事件存入插件存储，用于报告问题 |
-| 点击条目直接跳转 | **开** | 打开时点击条目立即跳到 Orca；关闭时先打开详情，再点「去 Orca」确认 |
+| 点击条目直接跳转 | **开** | 打开时点击条目立即跳到 Orca（「需要你」的行仍先打开详情）；关闭时先打开详情，再点「去 Orca」确认 |
 | 空闲时也显示小岛 | **关** | 开启后没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏 |
 | 允许在 Island 中直接回答 | **关** | 开启时还需要在小岛的 ⚙ 里确认 |
 
@@ -458,7 +458,7 @@ In Orca's plugin settings, under Island for Orca:
 | 显示 Orca 的待你决定 (Orca decisions) | on | Bot questions, plugin approvals, failed automations, gates (via the `orca` CLI) |
 | 命令行工具 orca 的路径 (orcaCli) | empty | Path to the `orca` CLI; empty uses the one inside Orca.app |
 | 记录事件 (record) | off | Stores raw agent and workspace events in plugin storage, for bug reports |
-| 点击条目直接跳转 (direct jump) | **on** | A row click jumps to Orca at once; off opens the row first, then 「去 Orca」 |
+| 点击条目直接跳转 (direct jump) | **on** | A row click jumps to Orca at once (a row that needs you still opens in the island); off opens the row first, then 「去 Orca」 |
 | 空闲时也显示小岛 (idle pill) | **off** | With nothing to report a small gear-only pill stays on screen; off hides the island completely |
 | 允许在 Island 中直接回答 (answering) | **off** | Also needs your confirmation in the island's ⚙ |
 
