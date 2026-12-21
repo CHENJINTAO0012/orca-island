@@ -4,8 +4,7 @@
 import { execFile } from 'node:child_process'
 import { unwatchFile, watchFile } from 'node:fs'
 import { join } from 'node:path'
-
-export const DEFAULT_CLI = '/Applications/Orca.app/Contents/Resources/bin/orca'
+import { cliCommand, cliEnv } from './platform'
 
 export type ExternalKind = 'bot_item' | 'plugin' | 'automation' | 'gate'
 export type External = {
@@ -192,13 +191,17 @@ export function firstLine(s: unknown, max = 120): string | undefined {
 
 export type Run = (args: string[]) => Promise<Any>
 
-export function cliRunner(cli: string, userDataPath: string | undefined): Run {
-  // A bare environment: the worker's own ORCA_* variables must not scope the CLI to some pane or host.
-  const env: Record<string, string> = { HOME: process.env.HOME ?? '', PATH: '/usr/bin:/bin' }
-  if (userDataPath) env.ORCA_USER_DATA_PATH = userDataPath
+export function cliRunner(cli: string, userDataPath: string | undefined, platform: NodeJS.Platform = process.platform, sourceEnv = process.env): Run {
+  const env = cliEnv(platform, userDataPath, sourceEnv)
   return (args) =>
     new Promise((res, rej) => {
-      execFile(cli, [...args, '--json'], { env, timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => {
+      let inv
+      try {
+        inv = cliCommand(cli, [...args, '--json'], platform, sourceEnv)
+      } catch (e) {
+        return rej(e)
+      }
+      execFile(inv.cmd, inv.args, { env, timeout: 15_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: inv.windowsVerbatimArguments }, (err, stdout) => {
         try {
           const j = JSON.parse(stdout) as Any
           if (j.ok) return res(j.result as Any)

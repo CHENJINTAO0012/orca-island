@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { IslandBridge, type HelperKind, type HelperMsg } from './bridge'
 import { execFile } from 'node:child_process'
-import { homedir } from 'node:os'
+import { defaultCli, openUrlCommand, orcaUserData } from './platform'
 import { SessionStore, DEFAULT_CONFIG, itemIdOf, type Alert, type Item, type Summary, type Config, type ExternalEntry } from './state'
-import { OrcaSource, DEFAULT_CLI, cliRunner, walPathOf, botUrl, opensItem, type External, type PsWorktree, type Run, type SourceOutput } from './orca-source'
+import { OrcaSource, cliRunner, walPathOf, botUrl, opensItem, type External, type PsWorktree, type Run, type SourceOutput } from './orca-source'
 import { Answerer } from './answer'
 import { ensureHelper, type BuildResult } from './helper-build'
 import { jump, jumpTarget } from './jump'
@@ -545,10 +545,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       store.keepScopes('', []) // its entries can no longer be refreshed
       return
     }
-    const userData = process.env.ORCA_USER_DATA_PATH || (process.platform === 'darwin' ? resolve(homedir(), 'Library/Application Support/orca') : undefined)
-    const cli = settings.orcaCli || process.env.ORCA_CLI_COMMAND || DEFAULT_CLI
+    const userData = orcaUserData(process.platform)
+    const cli = settings.orcaCli || process.env.ORCA_CLI_COMMAND || defaultCli(process.platform)
     source = new OrcaSource({
-      run: testDeps.run ?? cliRunner(cli, process.env.ORCA_USER_DATA_PATH),
+      run: testDeps.run ?? cliRunner(cli, userData, process.platform),
       out: sourceOut,
       walPath: testDeps.run ? testDeps.walPath : userData && walPathOf(userData),
       debounceMs: testDeps.debounceMs
@@ -561,7 +561,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   const openUrl = (url: string): void => {
     if (!/^orca:\/\/bot\/[A-Za-z0-9_-]{1,128}(\?botItem=[1-9]\d{0,9})?$/.test(url)) return
     if (testDeps.open) return testDeps.open(url)
-    execFile(process.platform === 'darwin' ? '/usr/bin/open' : 'xdg-open', [url], (err) => err && orca.log(`open ${url}: ${String(err)}`))
+    const inv = openUrlCommand(url, process.platform, process.env)
+    execFile(inv.cmd, inv.args, { windowsHide: true }, (err) => err && orca.log(`open ${url}: ${String(err)}`))
   }
 
   // ---- presence (from helper; workspace focus from Orca) ---------------------------------------
@@ -574,8 +575,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     const it = store.get(id)
     const title = name.trim().slice(0, 80)
     if (!it || !title) return
-    const cli = settings.orcaCli || process.env.ORCA_CLI_COMMAND || DEFAULT_CLI
-    const run = testDeps.run ?? cliRunner(cli, process.env.ORCA_USER_DATA_PATH)
+    const cli = settings.orcaCli || process.env.ORCA_CLI_COMMAND || defaultCli(process.platform)
+    const run = testDeps.run ?? cliRunner(cli, orcaUserData(process.platform), process.platform)
     try {
       // Rows seeded from `worktree ps` have no terminal handle yet: look it up by tab and pane.
       const [tabId, leafId] = it.paneKey.split(':')

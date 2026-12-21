@@ -9,6 +9,22 @@ permissions:
   contents: read
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Tests (no Orca app needed)
+        shell: bash
+        run: sh tools/ci/run-tests.sh
+
+      - name: Manifest checks
+        run: node tools/ci/check-manifest.mjs
+
   macos:
     runs-on: macos-15
     steps:

@@ -141,8 +141,8 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 **测试和文档**
 
-- 自动化测试从 173 条加到 190 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来、已完成页签只列结束过的会话且 × 和「清空已完成」会移除它们、设置可以从小岛里改且非法值被拒、会话消失后的已完成行仍能跳回它的终端、终端已关闭的行不再猜错。
-- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.6。
+- 自动化测试从 173 条加到 195 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来、已完成页签只列结束过的会话且 × 和「清空已完成」会移除它们、设置可以从小岛里改且非法值被拒、会话消失后的已完成行仍能跳回它的终端、终端已关闭的行不再猜错，以及 Windows/Linux 的 CLI 路径、数据目录、环境变量、链接打开和 `.cmd` 安全启动。
+- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.7。
 
 ## 安装
 
@@ -179,10 +179,11 @@ Orca 会列出插件需要的权限（见 [SECURITY.md](SECURITY.md)），由你
 - 「需要你」和失败时的系统通知（提醒强度不是「安静」时，完成也会通知）；
 - 状态栏里的开关按钮。
 
-Windows 和 Linux 尚未测试。从代码看：
-- 默认的 `orca` 命令行路径是 macOS 的。其他系统上，如果 Orca 设置了 `ORCA_CLI_COMMAND` 就用它；否则请在[设置](#设置)里填写「命令行工具 orca 的路径」，不然 bot 事项和其他 Orca 事件不会显示。
-- 只有 Orca 在 macOS 上的数据目录（或设置了 `ORCA_USER_DATA_PATH` 时）能立刻发现新的 bot 事项；其他系统上要等每 60 秒一次的刷新。
-- 跳到 bot 时，Linux 上用 `xdg-open` 打开 `orca://` 链接；Windows 还没有处理，跳转可能没有反应。
+Windows 和 Linux 还没有在实机上测试过，但代码已按平台处理：
+- 默认 `orca` 命令行：macOS 用 Orca.app 自带的；Windows 用 `%LOCALAPPDATA%\Programs\Orca\resources\bin\orca.exe`；Linux 用 `orca-ide`。都可以用 `ORCA_CLI_COMMAND` 或[设置](#设置)里的「命令行工具 orca 的路径」覆盖。
+- 数据目录按平台解析（`ORCA_USER_DATA_PATH` 优先），所以也能直接发现新的 bot 事项；如果和 Orca 实际目录不一致，设置这个环境变量即可。
+- 跳到 bot 时，macOS 用 `open`，Linux 用 `xdg-open`，Windows 用 `cmd.exe` 的 `start` 打开 `orca://` 链接。
+- 如果命令行路径是 `.cmd` 或 `.bat`，会通过 `cmd.exe` 启动，并拒绝无法安全转义的参数。
 
 [功能](#功能)里列出的「已知限制」在所有系统上都存在。欢迎在 Windows 和 Linux 上试用后反馈或提交 PR。
 
@@ -202,7 +203,7 @@ Windows 和 Linux 尚未测试。从代码看：
 | 全局快捷键 ⌃⌥⇧U | 开 | 跳到下一条需要你处理的事 |
 | 录屏和截图时隐藏 | 开 | 尽力而为；某块屏幕上看不到小岛时关掉它，见下文 |
 | 显示 Orca 的待你决定 | 开 | 通过 `orca` 命令行读取 bot 问题、插件授权、失败的自动化、编排关卡 |
-| 命令行工具 orca 的路径 | 空 | 留空时使用 Orca.app 自带的 |
+| 命令行工具 orca 的路径 | 空 | 留空时依次使用 `ORCA_CLI_COMMAND` 和各系统默认路径（macOS 为 Orca.app 自带，Windows 为 Orca 安装目录下的 orca.exe，其他系统为 `orca-ide`） |
 | 记录事件 | 关 | 把原始的 agent 和工作区事件存入插件存储，用于报告问题 |
 | 点击条目直接跳转 | **开** | 打开时点击条目立即跳到 Orca（「需要你」的行仍先打开详情）；关闭时先打开详情，再点「去 Orca」确认 |
 | 空闲时也显示小岛 | **关** | 开启后没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏 |
@@ -395,8 +396,8 @@ Against upstream (`0f4bf02`) this fork changes 14 text files and 18 images, abou
 
 **Tests and docs**
 
-- Automated tests grew from 173 to 190: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, equal optical size of ⏻ and ⚙, settings written from the island with bad values refused, a finished row that still lands on its terminal after its session left, and a closed terminal that is never guessed.
-- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.6.
+- Automated tests grew from 173 to 195: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, equal optical size of ⏻ and ⚙, settings written from the island with bad values refused, a finished row that still lands on its terminal after its session left, a closed terminal that is never guessed, and the Windows/Linux CLI path, data folder, environment, link opener and safe `.cmd` launcher.
+- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.7.
 
 ![The list](docs/screenshots/list.png)
 
@@ -437,10 +438,11 @@ On first start the plugin compiles its small Swift helper on your Mac. This take
 - system notifications for "needs you" and failures (and finished turns, unless 提醒强度 is 安静);
 - the on/off button in the status bar.
 
-Windows and Linux are untested. What we know from the code:
-- The default path to the `orca` CLI is the macOS one. Elsewhere, Orca's `ORCA_CLI_COMMAND` is used if it is set; otherwise set 命令行工具 orca 的路径 (orcaCli) in [Settings](#settings), or bot items and other Orca events won't show.
-- New bot items are noticed right away only in Orca's macOS data folder (or `ORCA_USER_DATA_PATH`, if set). Elsewhere they appear with the 60-second refresh.
-- Jumping to a bot opens an `orca://` link with `xdg-open` on Linux. Windows isn't handled, so bot jumps may do nothing there.
+Windows and Linux have not been tested on real machines yet, but the code now handles them by platform:
+- Default `orca` CLI: Orca.app's bundled CLI on macOS, `%LOCALAPPDATA%\Programs\Orca\resources\bin\orca.exe` on Windows, and `orca-ide` on Linux. `ORCA_CLI_COMMAND` or 命令行工具 orca 的路径 (orcaCli) in [Settings](#settings) overrides it.
+- The data folder is resolved per platform (`ORCA_USER_DATA_PATH` wins), so new bot items are noticed there too; set that variable if the default differs from Orca's actual folder.
+- Bot links open with `open` on macOS, `xdg-open` on Linux and `cmd.exe`'s `start` on Windows.
+- A `.cmd` or `.bat` CLI path launches through `cmd.exe` and refuses arguments it cannot quote safely.
 
 The [known limitations](#known-limitations) apply on every system. Reports and PRs from Windows and Linux are welcome.
 
@@ -460,7 +462,7 @@ Most of the settings below can be changed from the island's ⚙ panel; all of th
 | 全局快捷键 ⌃⌥⇧U (hotkey) | on | Jump to the next row that needs you |
 | 录屏和截图时隐藏 (hide from capture) | on | Best effort. Turn off if the island is missing on a screen; see below |
 | 显示 Orca 的待你决定 (Orca decisions) | on | Bot questions, plugin approvals, failed automations, gates (via the `orca` CLI) |
-| 命令行工具 orca 的路径 (orcaCli) | empty | Path to the `orca` CLI; empty uses the one inside Orca.app |
+| 命令行工具 orca 的路径 (orcaCli) | empty | Path to the `orca` CLI; empty uses `ORCA_CLI_COMMAND`, then the platform default (Orca.app on macOS, `orca.exe` in the Orca install on Windows, `orca-ide` elsewhere) |
 | 记录事件 (record) | off | Stores raw agent and workspace events in plugin storage, for bug reports |
 | 点击条目直接跳转 (direct jump) | **on** | A row click jumps to Orca at once (a row that needs you still opens in the island); off opens the row first, then 「去 Orca」 |
 | 空闲时也显示小岛 (idle pill) | **off** | With nothing to report a small gear-only pill stays on screen; off hides the island completely |

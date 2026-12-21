@@ -4,7 +4,7 @@
   "id": "agent-island",
   "publisher": "houpe",
   "name": "Island for Orca",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "A fork of Leo-Ni88/orca-island (MIT). A notch-style island for Orca on macOS: see which agents need you, finished or failed at a glance, and jump straight to them. This fork adds a narrower pill, an animated running indicator, a 已完成 tab for finished sessions, session renaming and a direct-jump switch.",
   "author": {
     "name": "Leo-Ni88",
@@ -258,7 +258,7 @@
       {
         "key": "orcaCli",
         "title": "命令行工具 orca 的路径",
-        "description": "留空时使用 ORCA_CLI_COMMAND，否则用 Orca.app 自带的。",
+        "description": "留空时依次使用 ORCA_CLI_COMMAND 和各系统默认路径（macOS 为 Orca.app 自带，Windows 为 Orca 安装目录下的 orca.exe，其他系统为 orca-ide）。",
         "type": "string",
         "default": ""
       },
