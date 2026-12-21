@@ -4,7 +4,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 社区插件，不是 Orca 团队制作，也未经其认可。界面目前只有中文；封面图与语言无关。
 
-> **本项目基于 [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island)（MIT）改造。** 插件 ID 和原有功能全部保留，在此基础上重做了外观、加了在设置面板里重命名会话和「点击条目直接跳转」开关，并修了几处同步问题。改动清单见[本分支改了什么](#本分支改了什么)，用法见[操作说明](#操作说明)。
+> **本项目基于 [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island)（MIT）改造。** 插件 ID 跟随发布者变为 `houpe.agent-island`（和上游的 ID 不同，两者可以并存），原有功能全部保留；原作者署名保留在 LICENSE 里，在此基础上重做了外观、加了在设置面板里重命名会话和「点击条目直接跳转」开关，并修了几处同步问题。改动清单见[本分支改了什么](#本分支改了什么)，用法见[操作说明](#操作说明)。
 
 [English](#english)
 
@@ -93,7 +93,7 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 
 胶囊中间空着的那一段是刘海。右图是鼠标放在小岛上时的描边，静止时描边细到几乎看不见。
 
-相对上游（`0f4bf02`）一共改了 14 个文件、约 +930 / −240 行，其中小岛本体 `helper/island.swift` 约 340 行。下面是完整清单。
+相对上游（`0f4bf02`）一共改了 17 个文件、约 +1260 / −260 行，其中小岛本体 `helper/island.swift` 约 490 行。下面是完整清单。
 
 **收起状态**
 
@@ -133,13 +133,14 @@ Island for Orca 是 [Orca](https://orca.dev) 的 macOS 插件。它在屏幕顶�
 - **已经在跑的终端 agent 会被漏掉。** 原来没有 `mainAgent` 的终端会话不会同步进小岛，会出现「明明 3 个在跑，只显示 2 个」。
 - **已读的完成项会压过运行中的项。** 原来胶囊可能显示「0」加一段不相干的时长；现在排序和计数都只把进行中的和未读的完成项排在前面。
 - **重命名到一半关掉小岛，那一行下次打开会变成空白输入框。** 现在关闭、返回或打开详情时都会结束重命名。
+- **展开列表的卡片整块偏右、顶边描边被切掉一半。** 行的缩进原来加在卡片外面（左 26pt、右 8pt），现在加在卡片里面，左右各 8pt；展开面板的描边下移 1pt，顶边和其余三边一样完整。「已完成」页签没有内容时的提示也改为垂直居中。
 - **emoji 项目图标永远不更新。** 原来只认图片图标。
 - **在 Orca 里改了项目图标，小岛不变。** 现在打开小岛即刷新。
 
 **测试和文档**
 
 - 自动化测试从 173 条加到 186 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来、已完成页签只列结束过的会话且 × 和「清空已完成」会移除它们。
-- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.5。
+- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.6。
 
 ## 安装
 
@@ -236,7 +237,7 @@ Windows 和 Linux 尚未测试。从代码看：
 
 Community plugin, not made or endorsed by the Orca team.
 
-> **A fork of [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island) (MIT).** Same plugin id and feature set, with a tighter and quieter island, renaming sessions from the settings panel, a direct-jump switch and a few sync fixes. See [What this fork changes](#what-this-fork-changes); the full how-to with pictures is in [中文说明](#readme).
+> **A fork of [Leo-Ni88/orca-island](https://github.com/Leo-Ni88/orca-island) (MIT).** The plugin id follows the publisher and is now `houpe.agent-island` (different from upstream's, so both can be installed side by side) and the feature set is kept, with a tighter and quieter island, renaming sessions from the settings panel, a direct-jump switch and a few sync fixes. See [What this fork changes](#what-this-fork-changes); the full how-to with pictures is in [中文说明](#readme).
 
 [中文说明](#readme)
 
@@ -344,7 +345,7 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 
 The black gap in the middle of the pill is the notch. The picture on the right shows the outline while the pointer is on the island; at rest the outline is a hairline you can barely see.
 
-Against upstream (`0f4bf02`) this fork changes 14 files, about +930 / −240 lines; roughly 340 of them are in the island itself (`helper/island.swift`). Full list below.
+Against upstream (`0f4bf02`) this fork changes 17 files, about +1260 / −260 lines; roughly 490 of them are in the island itself (`helper/island.swift`). Full list below.
 
 **Collapsed pill**
 
@@ -384,13 +385,14 @@ Against upstream (`0f4bf02`) this fork changes 14 files, about +930 / −240 lin
 - **Terminal agents that were already running were missed** (no `mainAgent`), which showed "2 running" while 3 were running.
 - **A read "done" row outranked running rows**, so the pill could show "0" with an unrelated age; ranking and counting now put active and unread rows first.
 - **Closing the island mid-rename left that row as an empty field** next time; closing, going back or opening a detail now ends the rename.
+- **The list's cards sat off-centre and the panel's top rim was cut in half.** The row indent used to be applied outside the card (26 pt left, 8 pt right); it now sits inside, so the card is 8 pt from both panel edges. The expanded panel's stroke moved down 1 pt so the top rim is as whole as the other three, and the 已完成 tab's empty message is centred.
 - **Emoji project icons never updated** (only image icons were read).
 - **A project icon changed in Orca did not refresh** until the island reopened.
 
 **Tests and docs**
 
 - Automated tests grew from 173 to 186: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, and equal optical size of ⏻ and ⚙.
-- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.5.
+- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.6.
 
 ![The list](docs/screenshots/list.png)
 

@@ -2,10 +2,10 @@
   "$schema": "https://orca.dev/schemas/orca-plugin.schema.json",
   "manifestVersion": 2,
   "id": "agent-island",
-  "publisher": "leo-ni88",
+  "publisher": "houpe",
   "name": "Island for Orca",
-  "version": "1.0.5",
-  "description": "A notch-style island for Orca on macOS: see which agents need you, finished or failed at a glance, and jump straight to them.",
+  "version": "1.0.6",
+  "description": "A fork of Leo-Ni88/orca-island (MIT). A notch-style island for Orca on macOS: see which agents need you, finished or failed at a glance, and jump straight to them. This fork adds a narrower pill, an animated running indicator, a 已完成 tab for finished sessions, session renaming and a direct-jump switch.",
   "author": {
     "name": "Leo-Ni88",
     "url": "https://github.com/Leo-Ni88"
