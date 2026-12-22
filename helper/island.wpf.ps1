@@ -152,6 +152,8 @@ $script:onClick = {
         $exe = Join-Path $env:LOCALAPPDATA 'Programs\orca\Orca.exe'
         if (Test-Path $exe) { Start-Process $exe } else { [Console]::Error.WriteLine('island: no orca:// scheme and no Orca.exe') }
       }
+      # The protocol launch only hands the URL to the running Orca; it does not raise its window as macOS `open` does.
+      try { $null = (New-Object -ComObject WScript.Shell).AppActivate('Orca') } catch { }
     }
     elseif ($tag -like 'dismiss:*') { Send-Clicked 'dismiss' @{ id = $tag.Substring(8) } }
     else { Send-Clicked 'jump' @{ id = $tag } }
@@ -581,6 +583,11 @@ $timer.Start()
 
 $w.add_Closed({ $w.Dispatcher.InvokeShutdown() })
 $w.Show()
+# Non-activating, like the macOS panel: a click on the island must not take keyboard focus from the terminal.
+# WS_EX_NOACTIVATE (instead of a WM_MOUSEACTIVATE hook: PowerShell passes the hook's ref bool by value, so it cannot mark it handled).
+Add-Type -Namespace Island -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);'
+$hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($w)).Handle
+[void][Island.Win32]::SetWindowLong($hwnd, -20, [Island.Win32]::GetWindowLong($hwnd, -20) -bor 0x08000000)
 Render-All
 
 $psh = [powershell]::Create()
