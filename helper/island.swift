@@ -7,6 +7,8 @@
 import AppKit
 import SwiftUI
 import Carbon.HIToolbox
+import CoreGraphics
+import CoreFoundation
 
 let VERSION = "1.0.3"
 let env = ProcessInfo.processInfo.environment
@@ -271,6 +273,7 @@ final class Model: ObservableObject {
     /// Keep a small pill on screen when there is nothing to report, so the settings stay reachable.
     @Published var idleVisible = false
     @Published var prefs = Prefs()
+    @Published var screens: [ScreenInfo] = []
     @Published var answerGranted = false
     /// Waiting for the second click that turns answering on.
     @Published var confirmAnswer = false
@@ -335,20 +338,25 @@ enum Motion {
 struct IslandShape: Shape {
     var width: CGFloat, height: CGFloat, radius: CGFloat
     var squareTop: Bool
+    var squareLeft = false
+    var leading = false
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { AnimatablePair(width, AnimatablePair(height, radius)) }
         set { width = newValue.first; height = newValue.second.first; radius = newValue.second.second }
     }
     func path(in r: CGRect) -> Path {
         let w = max(0, width), h = max(0, height), rad = min(max(0, radius), min(w, h) / 2)
-        return Path(roundedRect: CGRect(x: r.midX - w / 2, y: 0, width: w, height: h),
-                    cornerRadii: squareTop ? RectangleCornerRadii(bottomLeading: rad, bottomTrailing: rad)
-                                           : RectangleCornerRadii(topLeading: rad, bottomLeading: rad, bottomTrailing: rad, topTrailing: rad), style: .continuous)
+        let radii = squareLeft ? RectangleCornerRadii(bottomTrailing: rad, topTrailing: rad)
+            : squareTop ? RectangleCornerRadii(bottomLeading: rad, bottomTrailing: rad)
+            : RectangleCornerRadii(topLeading: rad, bottomLeading: rad, bottomTrailing: rad, topTrailing: rad)
+        return Path(roundedRect: CGRect(x: leading ? r.minX : r.midX - w / 2, y: 0, width: w, height: h),
+                    cornerRadii: radii, style: .continuous)
     }
 }
 
 struct Geo: Equatable {
     var barH: CGFloat, notchW: CGFloat, maxH: CGFloat, canvasW: CGFloat
+    var sidebar = false
     var notch: Bool { notchW > 0 }
     static let openW: CGFloat = 440
     /// The widest the pill gets: a jump hint naming one item and the steps to it.
@@ -359,6 +367,14 @@ struct Geo: Equatable {
     /// List height without the screen cap applied to the bar and chrome.
     func listHeight(_ model: Model) -> CGFloat { min(maxH, max(barH + 108, barH + 68 + model.listH)) }
     func size(_ m: Mode, _ model: Model) -> CGSize {
+        if sidebar {
+            switch m {
+            case .hidden: return CGSize(width: 34, height: 0)
+            case .pill: return CGSize(width: 34, height: model.top == nil ? 52 : 92)
+            case .peek: return CGSize(width: openWidth, height: 76)
+            default: break
+            }
+        }
         switch m {
         case .hidden: return CGSize(width: notch ? notchW : 80, height: 0)
         case .pill: return CGSize(width: pillWidth(model), height: barH)
@@ -401,7 +417,10 @@ struct Geo: Equatable {
         let title = min(textWidth(t.title, 12, .semibold), 170)
         return min(Geo.pillMaxW, max(Geo.pillMinW, ceil(24 + left + 21 + title + group + right)))
     }
-    func radius(_ m: Mode) -> CGFloat { m == .pill || m == .hidden ? (notch ? 12 : barH / 2) : 22 }
+    func radius(_ m: Mode) -> CGFloat {
+        if sidebar { return m == .pill || m == .hidden ? 17 : 22 }
+        return m == .pill || m == .hidden ? (notch ? 12 : barH / 2) : 22
+    }
 }
 
 /// Active states always count; finished ones only while unread (matches the worker's counts).
@@ -489,28 +508,32 @@ struct IslandView: View {
         // Collapsed pill rests bare (black on the notch, a hairline rim); the state colour shows on hover.
         let rest = mode == .pill
         // On a notch the pill is fused to the screen edge; every expanded panel gets all four corners rounded.
-        let squareTop = geo.notch && (mode == .pill || mode == .hidden)
-        ZStack(alignment: .top) {
-            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop).fill(.black)
-            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop)
+        let sidebar = geo.sidebar
+        let squareTop = !sidebar && geo.notch && (mode == .pill || mode == .hidden)
+        let topY = sidebar ? (geo.maxH + 20 - size.height) / 2 : 0
+        let align: Alignment = sidebar ? .topLeading : .top
+        ZStack(alignment: align) {
+            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar, leading: sidebar).fill(.black)
+            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar, leading: sidebar)
                 .stroke(accent.opacity(hovered ? 0.9 : rest ? 0.16 : 0.9), lineWidth: hovered ? 1.5 : rest ? 0.75 : 1.5)
                 .padding(.top, squareTop ? 0 : 1)
                 .shadow(color: accent.opacity(hovered ? 0.5 : rest && m.top?.state == "needs_you" ? 0.22 : 0), radius: hovered ? 6 : 8)
                 .brightness(hovered ? 0.12 : 0)
                 .opacity(mode == .hidden ? 0 : 1)
-            ZStack(alignment: .top) {
+            ZStack(alignment: align) {
                 switch content {
-                case .pill: pill.frame(width: size.width, height: size.height).transition(fade)
+                case .pill: Group { if sidebar { sidebarPill } else { pill } }.frame(width: size.width, height: size.height, alignment: sidebar ? .leading : .center).transition(fade)
                 case .peek: peekView.frame(width: geo.size(.peek, m).width).transition(fade)
                 default: EmptyView()
                 }
                 mounted(.list) { ListView(lines: m.lines, groupMode: m.groupMode, selectedId: m.selectedId, viewport: geo.listHeight(m) - geo.barH - 68, finished: m.groupMode == "done" ? m.history.count : m.finished, toast: m.toast, toastUndo: m.toastUndo, powerMenu: m.powerMenu, hover: m.rowHover, editingId: m.editingId, draft: $m.draft, act: act).equatable() }
-                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, idle: m.idleVisible, prefs: m.prefs, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
+                mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, idle: m.idleVisible, prefs: m.prefs, screens: m.screens, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
-            .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop))
+            .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar, leading: sidebar))
         }
-        .frame(width: geo.canvasW, height: geo.maxH + 20, alignment: .top)
+        .frame(width: geo.canvasW, height: geo.maxH + 20, alignment: align)
+        .offset(y: topY)
         .foregroundColor(.white)
         .environment(\.colorScheme, .dark)
         .environment(\.calmMotion, m.reduceMotion)
@@ -607,6 +630,23 @@ struct IslandView: View {
         .contentShape(Rectangle()).onTapGesture { act(m.items.isEmpty ? (m.history.isEmpty ? "settings" : "pill") : "pill", ["screen": screen]) }
     }
 
+    var sidebarPill: some View {
+        let t = m.top
+        let n = t.map { pillCount(m, $0) } ?? 0
+        let working = m.items.values.filter { $0.state == "working" }.count
+        return VStack(spacing: 3) {
+            if let t = t {
+                icon(t.state, t.id, size: 13)
+                countText(n, t)
+                if working > 0 && t.state != "working" { workingMark(working) }
+            } else { idleGear }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .help(t?.title ?? "Island for Orca")
+        .contentShape(Rectangle())
+        .onTapGesture { act(m.items.isEmpty ? (m.history.isEmpty ? "settings" : "pill") : "pill", ["screen": screen]) }
+    }
+
     func countText(_ n: Int, _ t: Item) -> some View {
         Text("\(n)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundColor(.white.opacity(0.95))
             .contentTransition(.numericText(value: Double(n))).scaleEffect(m.bump ? 1.45 : 1).fixedSize().help(countNoun(t.state, n))
@@ -659,7 +699,7 @@ struct IslandView: View {
                 }
             }
         }
-        .padding(.horizontal, 18).frame(height: geo.size(.peek, m).height - (geo.notch ? geo.barH : 4) - 4).padding(.top, geo.notch ? geo.barH : 4).contentShape(Rectangle())
+        .padding(.horizontal, 18).frame(height: geo.size(.peek, m).height - (geo.sidebar ? 16 : (geo.notch ? geo.barH + 4 : 8))).padding(.top, geo.sidebar ? 8 : geo.notch ? geo.barH : 4).contentShape(Rectangle())
         .onTapGesture { if let p = m.peek { act("jump", ["id": p.id]) } else if !m.sumIds.isEmpty { act("open_new", ["screen": screen]) } else { act("pill", ["screen": screen]) } }
     }
 }
@@ -860,6 +900,9 @@ struct ListView: View, Equatable {
 struct RenameRow: Identifiable, Equatable { let id, title, meta: String }
 
 /// The plugin settings the island changes itself; the worker sends them back in `config`.
+struct ScreenPref: Equatable { var visible = true; var style = "inherit" }
+struct ScreenInfo: Identifiable, Equatable { let id: String; let name: String; let w: Int; let h: Int; var visible: Bool; var style: String }
+
 struct Prefs: Equatable {
     var preset = "standard"
     var displayMode = "auto"
@@ -869,6 +912,7 @@ struct Prefs: Equatable {
     var record = false
     var hotkey = true
     var minWorkSec = 20
+    var screens: [String: ScreenPref] = [:]
     init(_ c: [String: Any] = [:]) {
         preset = c["preset"] as? String ?? preset
         displayMode = c["displayMode"] as? String ?? displayMode
@@ -878,7 +922,23 @@ struct Prefs: Equatable {
         record = c["record"] as? Bool ?? record
         hotkey = c["hotkey"] as? Bool ?? hotkey
         minWorkSec = c["minWorkSec"] as? Int ?? minWorkSec
+        if let raw = c["screens"] as? [String: Any] {
+            for (k, v) in raw {
+                guard !k.isEmpty, k.count <= 128, k.allSatisfy({ $0.isLetter || $0.isNumber || $0 == ":" || $0 == "_" || $0 == "-" }),
+                      let p = v as? [String: Any] else { continue }
+                let st = p["style"] as? String ?? "inherit"
+                screens[k] = ScreenPref(visible: p["visible"] as? Bool ?? true, style: ["inherit", "top", "sidebar"].contains(st) ? st : "inherit")
+            }
+        }
     }
+}
+
+func screenKey(_ screen: NSScreen) -> String {
+    let num = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    if let id = num, let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+    return "id:\(num.map { String($0) } ?? "0")"
 }
 
 /// A setting's title and its one line of explanation.
@@ -911,6 +971,7 @@ struct SwitchRow: View {
 /// and needs no system menu, which does not pop out of this panel.
 struct ChoiceRow: View {
     let title: String, text: String, value: String, options: [(String, String)]
+    var enabled = true
     let pick: (String) -> Void
     @State private var open = env["ISLAND_DROPDOWN_OPEN"] != nil // screenshots only
     /// Wide enough for the longest option: 「自动 + 菜单栏图标」 does not fit in 96.
@@ -928,9 +989,9 @@ struct ChoiceRow: View {
                 Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.6))
             }
             .padding(.horizontal, 9).frame(width: boxW, alignment: .center).frame(height: 24).background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(open ? 0.18 : 0.1))).contentShape(Rectangle())
-            .onTapGesture { open.toggle() }
+            .onTapGesture { if enabled { open.toggle() } }
             .overlay(alignment: .topTrailing) {
-                if open {
+                if open && enabled {
                     VStack(spacing: 0) {
                         ForEach(options, id: \.0) { o in
                             HStack {
@@ -940,7 +1001,7 @@ struct ChoiceRow: View {
                             }
                             .font(.system(size: 11.5, weight: o.0 == value ? .semibold : .regular)).foregroundColor(.white.opacity(o.0 == value ? 1 : 0.75))
                             .padding(.horizontal, 9).frame(height: 24).contentShape(Rectangle())
-                            .onTapGesture { open = false; pick(o.0) }
+                            .onTapGesture { guard enabled else { return }; open = false; pick(o.0) }
                         }
                     }
                     .frame(width: boxW).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.18)))
@@ -981,6 +1042,7 @@ struct SectionTag: View {
 
 struct SettingsView: View {
     let allow: Bool, granted: Bool, confirming: Bool, hide: Bool, direct: Bool, idle: Bool, prefs: Prefs
+    let screens: [ScreenInfo]
     let renameRows: [RenameRow]
     let editingId: String?
     @Binding var draft: String
@@ -1008,6 +1070,32 @@ struct SettingsView: View {
                 SwitchRow(title: "空闲时也显示小岛", text: "没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏", on: idle) { act("toggle_idle", [:]) }
                 SwitchRow(title: "截图和录屏时隐藏 Island", text: "共享屏幕时别人看不到；关闭后你自己才能截图", on: hide) { act("toggle_capture", [:]) }
                 SwitchRow(title: "全局快捷键 ⌃⌥⇧U", text: "跳到下一条需要你处理的会话", on: prefs.hotkey) { set("hotkey", !prefs.hotkey) }
+                SectionTag(name: "屏幕")
+                if screens.isEmpty {
+                    Text("当前没有可设置的屏幕").font(.system(size: 11)).dim(0.6)
+                } else {
+                    VStack(spacing: 6) {
+                        ForEach(screens) { s in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(s.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                                        Text("\(s.w) × \(s.h)").font(.system(size: 10.5)).dim(0.55).monospacedDigit()
+                                    }
+                                    Spacer(minLength: 8)
+                                    Capsule().fill(s.visible ? Color.orange : Color.white.opacity(0.2)).frame(width: 36, height: 20)
+                                        .overlay(Circle().fill(.white).frame(width: 16, height: 16).offset(x: s.visible ? 8 : -8))
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { act("set_screen", ["screen": s.id, "visible": !s.visible]) }
+                                }
+                                ChoiceRow(title: "样式", text: "", value: s.style, options: [("inherit", "跟随全局"), ("top", "顶部小岛"), ("sidebar", "左侧边栏")], enabled: s.visible) { style in
+                                    act("set_screen", ["screen": s.id, "style": style])
+                                }
+                                .opacity(s.visible ? 1 : 0.45)
+                            }.padding(.horizontal, 8).padding(.vertical, 7).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.06)))
+                        }
+                    }
+                }
                 SectionTag(name: "列表与回答")
                 SwitchRow(title: "点击条目直接跳转", text: "开启后点击条目立即跳到 Orca，需要你处理的条目仍先打开详情；关闭时都先打开详情再确认", on: direct) { act("toggle_direct", [:]) }
                 SwitchRow(title: "允许在 Island 中直接回答", text: granted ? "在 Island 里回答终端中 Claude Code 的提示。关闭时不读取、不输入任何终端。" : "需要先在 Orca 里授予终端读写权限。", on: allow) { if granted { act("toggle_answer", [:]) } }
@@ -1180,17 +1268,24 @@ final class ScreenIsland {
     let screen: NSScreen, index: Int, geo: Geo, panel: IslandPanel, host: IslandHost
     unowned let island: Island
 
-    init(screen: NSScreen, index: Int, forcePill: Bool, island: Island, offscreen: Bool) {
+    init(screen: NSScreen, index: Int, forcePill: Bool, sidebar: Bool = false, island: Island, offscreen: Bool) {
         self.screen = screen; self.index = index; self.island = island
         let f = screen.frame, nh = screen.safeAreaInsets.top
         var notchW: CGFloat = 0, barH = max(f.maxY - screen.visibleFrame.maxY, 24) - 2, x = f.midX
-        if nh > 0, !forcePill, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
-            notchW = f.width - l.width - r.width; barH = nh; x = f.minX + l.width + notchW / 2
+        if sidebar {
+            geo = Geo(barH: 44, notchW: 0, maxH: (f.height * 0.6).rounded(), canvasW: max(Geo.hintW, 220) + 60, sidebar: true)
+            let h = geo.maxH + 20
+            panel = IslandPanel(contentRect: NSRect(x: f.minX, y: offscreen ? -20000 : f.midY - h / 2, width: geo.canvasW, height: h),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        } else {
+            if nh > 0, !forcePill, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
+                notchW = f.width - l.width - r.width; barH = nh; x = f.minX + l.width + notchW / 2
+            }
+            geo = Geo(barH: barH, notchW: notchW, maxH: (f.height * 0.6).rounded(), canvasW: max(Geo.hintW, notchW + 220) + 60)
+            let h = geo.maxH + 20
+            panel = IslandPanel(contentRect: NSRect(x: x - geo.canvasW / 2, y: offscreen ? -20000 : f.maxY - h - (notchW > 0 ? 0 : 1), width: geo.canvasW, height: h),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         }
-        geo = Geo(barH: barH, notchW: notchW, maxH: (f.height * 0.6).rounded(), canvasW: max(Geo.hintW, notchW + 220) + 60)
-        let h = geo.maxH + 20
-        panel = IslandPanel(contentRect: NSRect(x: x - geo.canvasW / 2, y: offscreen ? -20000 : f.maxY - h - (notchW > 0 ? 0 : 1), width: geo.canvasW, height: h),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isFloatingPanel = true
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
@@ -1199,6 +1294,7 @@ final class ScreenIsland {
         panel.ignoresMouseEvents = true // toggled by the pointer being over the island
         panel.sharingType = (island.config["hideFromCapture"] as? Bool ?? true) ? .none : .readOnly
         host = IslandHost(rootView: IslandView(m: island.model, geo: geo, screen: index, act: { [weak island] a, d in island?.act(a, d) }))
+        let h = geo.maxH + 20
         host.frame = NSRect(x: 0, y: 0, width: geo.canvasW, height: h)
         panel.contentView = host
         host.hitRect = { [weak self] in self?.hit ?? .zero }
@@ -1209,7 +1305,8 @@ final class ScreenIsland {
         let open = (m.mode == .list || m.mode == .detail || m.mode == .settings) && (m.activeScreen < 0 || m.activeScreen == index)
         let s = geo.size(open ? m.mode : m.mode == .peek ? .peek : m.mode == .hidden ? .hidden : .pill, m)
         let g: CGFloat = m.hoverScreen == index && !open ? 6 : 0
-        return CGRect(x: (geo.canvasW - s.width - g) / 2, y: 0, width: s.width + g, height: s.height + g / 3)
+        let topY = geo.sidebar ? (geo.maxH + 20 - s.height) / 2 : 0
+        return CGRect(x: geo.sidebar ? 0 : (geo.canvasW - s.width - g) / 2, y: topY, width: s.width + g, height: s.height + g / 3)
     }
     func contains(_ p: NSPoint) -> Bool {
         let r = hit, f = panel.frame
@@ -1253,18 +1350,50 @@ final class Island: NSObject, NSMenuDelegate {
 
     func screensInfo() -> [[String: Any]] {
         NSScreen.screens.enumerated().map { (i, s) in
-            ["id": (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? i,
+            ["id": (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? i, "key": screenKey(s),
              "hasNotch": s.safeAreaInsets.top > 0, "w": s.frame.width, "h": s.frame.height, "name": s.localizedName]
+        }
+    }
+
+    func screenRows() -> [ScreenInfo] {
+        NSScreen.screens.map { s in
+            let k = screenKey(s), p = model.prefs.screens[k] ?? ScreenPref()
+            return ScreenInfo(id: k, name: s.localizedName, w: Int(s.frame.width), h: Int(s.frame.height), visible: p.visible, style: p.style)
+        }
+    }
+
+    func screensSignature(_ value: Any?) -> String {
+        guard let raw = value as? [String: Any] else { return "" }
+        return raw.keys.sorted().map { k in
+            let p = raw[k] as? [String: Any] ?? [:]
+            return "\(k)|\(p["visible"] as? Bool ?? true)|\(p["style"] as? String ?? "inherit")"
+        }.joined(separator: ";")
+    }
+
+    func makeScreens() -> [ScreenIsland] {
+        let all = OFFSCREEN ? Array(NSScreen.screens.prefix(1)) : NSScreen.screens
+        return all.enumerated().compactMap { i, s in
+            let p = model.prefs.screens[screenKey(s)] ?? ScreenPref()
+            guard p.visible else { return nil }
+            var forcePill = false, sidebar = false
+            switch p.style {
+            case "sidebar": sidebar = true
+            case "top": break
+            default:
+                if displayMode == "menubar" { return nil }
+                forcePill = displayMode == "pill"
+            }
+            return ScreenIsland(screen: s, index: i, forcePill: forcePill, sidebar: sidebar, island: self, offscreen: OFFSCREEN)
         }
     }
 
     func rebuild() {
         if isOpen { close() }
         model.reduceMotion = (config["reduceMotion"] as? Bool) ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        model.prefs = Prefs(config)
+        model.screens = screenRows()
         screens.forEach { $0.panel.orderOut(nil) }
-        screens = displayMode == "menubar" ? [] : (OFFSCREEN ? Array(NSScreen.screens.prefix(1)) : NSScreen.screens).enumerated().map {
-            ScreenIsland(screen: $1, index: $0, forcePill: displayMode == "pill", island: self, offscreen: OFFSCREEN)
-        }
+        screens = makeScreens()
         if displayMode == "menubar" || displayMode == "auto+menubar", !OFFSCREEN {
             if statusItem == nil {
                 statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -1274,6 +1403,18 @@ final class Island: NSObject, NSMenuDelegate {
         } else if let si = statusItem { NSStatusBar.system.removeStatusItem(si); statusItem = nil }
         refresh(force: true)
         prewarm()
+    }
+
+    func applyScreens() {
+        model.prefs = Prefs(config)
+        model.screens = screenRows()
+        let wasOpen = isOpen
+        screens.forEach { $0.panel.orderOut(nil) }
+        screens = makeScreens()
+        if wasOpen, !screens.isEmpty, !screens.contains(where: { $0.index == model.activeScreen }) {
+            model.activeScreen = screens[0].index
+        }
+        refresh(force: true)
     }
 
     /// Lays the detail out once while invisible and leaves it there: the first real one is then an update.
@@ -1509,7 +1650,10 @@ final class Island: NSObject, NSMenuDelegate {
         case "undo":
             withAnimation(Motion.contentOut) { model.toast = "" }
             emit(["type": "clicked", "action": a])
-        case "settings": model.confirmAnswer = false; go(.settings); navKeys(true)
+        case "settings":
+            model.confirmAnswer = false
+            if let s = d["screen"] as? Int { model.activeScreen = s }
+            go(.settings); navKeys(true)
         case "toggle_answer":
             if model.allowAnswer { emit(["type": "setting", "key": "allowAnswer", "value": false]) }
             else { withAnimation(Motion.expand) { model.confirmAnswer = true } }
@@ -1520,6 +1664,18 @@ final class Island: NSObject, NSMenuDelegate {
         case "toggle_direct": emit(["type": "setting", "key": "directJump", "value": !model.directJump])
         case "toggle_idle": emit(["type": "setting", "key": "idleVisible", "value": !model.idleVisible])
         case "set_pref": if let k = d["key"] as? String { emit(["type": "setting", "key": k, "value": d["value"] ?? false]) }
+        case "set_screen":
+            guard let id = d["screen"] as? String else { return }
+            var prefs = model.prefs
+            var p = prefs.screens[id] ?? ScreenPref()
+            if let v = d["visible"] as? Bool { p.visible = v }
+            if let st = d["style"] as? String, ["inherit", "top", "sidebar"].contains(st) { p.style = st }
+            prefs.screens[id] = p
+            model.prefs = prefs
+            model.screens = screenRows()
+            var map: [String: [String: Any]] = [:]
+            for (k, v) in prefs.screens { map[k] = ["visible": v.visible, "style": v.style] }
+            emit(["type": "setting", "key": "screens", "value": map])
         case "cancel_answer": withAnimation(Motion.expand) { model.confirmAnswer = false }
         case "rename_from_settings":
             go(.list)
@@ -1581,7 +1737,10 @@ final class Island: NSObject, NSMenuDelegate {
     }
 
     // ---- focus: key only while typing, then given back
-    func allowKey() { screens[safe: max(0, model.activeScreen)]?.panel.wantsKey = true; screens[safe: max(0, model.activeScreen)]?.panel.becomesKeyOnlyIfNeeded = true }
+    func allowKey() {
+        guard let panel = (screens.first { $0.index == max(0, model.activeScreen) } ?? screens.first)?.panel else { return }
+        panel.wantsKey = true; panel.becomesKeyOnlyIfNeeded = true
+    }
     func releaseKey() {
         for s in screens where s.panel.wantsKey {
             let was = s.panel.isKeyWindow
@@ -1727,17 +1886,20 @@ final class Island: NSObject, NSMenuDelegate {
         switch type {
         case "hello", "config":
             if let o = m["orca"] as? [String: Any], let b = o["bundleId"] as? String { orcaBundleId = b }
-            let before = displayMode
+            let before = displayMode, beforeScreens = screensSignature(config["screens"])
             if let c = m["config"] as? [String: Any] { for (k, v) in c { config[k] = v } }
             withAnimation(Motion.expand) { model.allowAnswer = (config["allowAnswer"] as? Bool) ?? false; model.answerGranted = (config["answerGranted"] as? Bool) ?? false }
             model.idleVisible = (config["idleVisible"] as? Bool) ?? false
+            model.prefs = Prefs(config)
+            model.screens = screenRows()
+            let screensChanged = beforeScreens != screensSignature(config["screens"])
             if type == "hello" || before != displayMode { rebuild() }
+            else if screensChanged { applyScreens() }
             // Applies at once, without rebuilding the panels or restarting the helper.
             let hide = config["hideFromCapture"] as? Bool ?? true
             for p in screens { p.panel.sharingType = hide ? .none : .readOnly }
             model.hideFromCapture = hide
             model.directJump = (config["directJump"] as? Bool) ?? true
-            model.prefs = Prefs(config)
             registerHotkey()
             refresh() // the idle pill appears or disappears with the setting
             if type == "hello" { reportPresence(force: true) }
@@ -1827,9 +1989,10 @@ final class Island: NSObject, NSMenuDelegate {
         case "debug_state":
             emit(["type": "state", "mode": "\(model.mode)", "content": "\(model.contentMode)", "peek": model.peek?.id ?? "", "detail": model.detail.id, "status": model.status, "selected": model.selected, "awayBadge": model.awayBadge, "sumTitle": model.sumTitle, "sumLines": model.sumLines, "locked": sessionLocked(), "peekText": model.peekText, "sharing": screens.first.map { $0.panel.sharingType == .none ? "none" : "readOnly" } ?? "", "hover": model.hoverScreen,
                   "displayMode": displayMode, "items": model.items.count, "powerMenu": model.powerMenu, "hint": model.hint, "top": model.top?.id ?? "", "topState": model.top?.state ?? "", "topCount": model.top.map { pillCount(model, $0) } ?? 0, "editing": model.editingId ?? "", "prefs": ["preset": model.prefs.preset, "displayMode": model.prefs.displayMode, "minWorkSec": model.prefs.minWorkSec, "hotkey": model.prefs.hotkey], "pillW": screens.first.map { $0.geo.size(.pill, model).width } ?? 0, "hintW": (model.hint as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width,
+                  "screenPrefs": model.prefs.screens.mapValues { ["visible": $0.visible, "style": $0.style] }, "screens": model.screens.map { ["id": $0.id, "name": $0.name, "visible": $0.visible, "style": $0.style] },
                   "lines": model.lines.map { l -> String in switch l.kind { case .row(let r): return "r:" + r.id; case .section(let n): return "s:" + n; case .group(let n, _, _, let c, _, _): return "g:" + n + "|" + c.map { "\($0.symbol)\($0.n)" }.joined() } }, "hotkey": hotKeys[1] != nil, "navKeys": hotKeys.keys.filter { $0 > 1 }.count, "statusItem": statusItem != nil,
                   "panels": screens.map { ["notch": $0.geo.notch, "barH": $0.geo.barH, "visible": $0.panel.isVisible, "key": $0.panel.isKeyWindow, "canKey": $0.panel.canBecomeKey, "clickThrough": $0.panel.ignoresMouseEvents,
-                                           "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "screen": $0.screen.localizedName] }])
+                                           "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "screen": $0.screen.localizedName, "index": $0.index, "sidebar": $0.geo.sidebar] }])
         case "record": // demo frames: the island's own view, never the screen
             // SwiftUI animates on the real clock, so the shape is sampled at a steady pace: each frame
             // is drawn when due and written later. With demo_clock `slow`, motion runs SLOW times

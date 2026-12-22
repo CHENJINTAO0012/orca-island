@@ -436,6 +436,16 @@ describe('detail view and answering', () => {
     for (const bad of [{ key: 'preset', value: 'nonsense' }, { key: 'minWorkSec', value: 9999 }, { key: 'enabled', value: false }, { key: 'orcaCli', value: '/bin/sh' }]) await send({ type: 'setting', ...bad })
     assert.deepEqual([w.host.data().settings.preset, w.host.data().settings.minWorkSec, w.host.data().settings.enabled, w.host.data().settings.orcaCli], ['all', 45, undefined, undefined])
   })
+  test('screen settings: stored as JSON, invalid values dropped, reset clears them', async () => {
+    const w = await up()
+    const send = (m: Record<string, unknown>) => w.worker.request('island.helperMsg' as never, m as never)
+    await send({ type: 'setting', key: 'screens', value: { 'a:1': { visible: false, style: 'sidebar' }, b: { visible: true, style: 'bad' }, c: 'x' } })
+    assert.deepEqual(JSON.parse(w.host.data().settings.screens), { 'a:1': { visible: false, style: 'sidebar' }, b: { visible: true, style: 'inherit' } })
+    await send({ type: 'setting', key: 'screens', value: [] })
+    assert.deepEqual(JSON.parse(w.host.data().settings.screens), { 'a:1': { visible: false, style: 'sidebar' }, b: { visible: true, style: 'inherit' } })
+    await w.worker.request('island.resetScreens' as never)
+    assert.equal(w.host.data().settings.screens, '')
+  })
   test('closing a terminal in the focused workspace clears its prompt from the island', async () => {
     const w = await up()
     await w.worker.emit('workspace.changed', { context: { workspaceId: 'identity:ws', branch: 'main', displayName: 'ws', terminals: [{ id: 't9' }, { id: 'tx' }] } })
@@ -894,6 +904,50 @@ test('real helper: the ⚙ panel shows the settings the worker sent and writes a
   await tick(150)
   const written = msgs.filter((m) => m.type === 'setting') as unknown as { key: string; value: unknown }[]
   assert.deepEqual(written.slice(-2).map((m) => [m.key, m.value]), [['preset', 'quiet'], ['minWorkSec', 50]])
+  b.stop()
+})
+
+test('real helper: per-screen style switches a screen to a left sidebar pill and back', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+  const msgs: HelperMsg[] = []
+  const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-screens.lock` }, config: () => ({ hotkey: false, directJump: true, screens: {} }), log: () => {}, onMessage: (m) => msgs.push(m) })
+  onExit.push(() => b.stop())
+  b.start()
+  for (let i = 0; i < 300 && !msgs.some((m) => m.type === 'ready'); i++) await tick(20)
+  const state = async () => {
+    const n = msgs.filter((m) => m.type === 'state').length
+    b.send({ type: 'debug_state' })
+    for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
+    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string; screens: { id: string }[]; panels: { sidebar: boolean; w: number; index: number }[] }
+  }
+  const s0 = await state()
+  assert.equal(s0.panels.length, 1)
+  assert.equal(s0.panels[0].sidebar, false, 'top pill by default')
+  const key = s0.screens[0].id
+  b.send({ type: 'config', config: { hotkey: false, directJump: true, screens: { [key]: { visible: true, style: 'sidebar' } } } })
+  await tick(350)
+  const s1 = await state()
+  assert.equal(s1.panels[0].sidebar, true)
+  assert.equal(s1.panels[0].w, 34, 'collapsed sidebar is a narrow vertical pill')
+  b.send({ type: 'upsert', item: { id: 'a', title: 'hello', state: 'working' } })
+  await tick(150)
+  b.send({ type: 'debug_act', action: 'pill', data: { screen: 0 } })
+  await tick(350)
+  const s2 = await state()
+  assert.equal(s2.mode, 'list')
+  assert.equal(s2.panels[0].w, 440, 'sidebar expands to the full panel width')
+  const before = msgs.filter((m) => m.type === 'setting').length
+  b.send({ type: 'debug_act', action: 'settings', data: { screen: 0 } })
+  await tick(200)
+  b.send({ type: 'debug_act', action: 'set_screen', data: { screen: key, visible: false } })
+  await tick(150)
+  const set = msgs.filter((m) => m.type === 'setting').slice(before).at(-1) as unknown as { key: string; value: Record<string, { visible: boolean; style: string }> }
+  assert.deepEqual([set.key, set.value[key], Object.keys(set.value).length], ['screens', { visible: false, style: 'sidebar' }, 1])
+  b.send({ type: 'config', config: { hotkey: false, directJump: true, screens: { [key]: { visible: false, style: 'sidebar' } } } })
+  await tick(350)
+  assert.equal((await state()).panels.length, 0, 'hidden screen has no panel')
+  b.send({ type: 'config', config: { hotkey: false, directJump: true, screens: { [key]: { visible: true, style: 'sidebar' } } } })
+  await tick(350)
+  assert.equal((await state()).panels[0].w, 440, 'restored while settings stays open')
   b.stop()
 })
 

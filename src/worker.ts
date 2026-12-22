@@ -20,13 +20,14 @@ import { jump, jumpTarget } from './jump'
 import { PeekQueue } from './peek'
 import { parsePrompt } from './tui'
 import { Directory, MINE, buildGroups, fallbackName, secondary, type GroupMode } from './directory'
+import { normalizeScreens, parseScreens } from './screens'
 
 const EVENTS_KEY = 'rec:events'
 /** Settings the island's ⚙ panel changes itself, by value type. */
 const ISLAND_SETTINGS: Record<string, 'boolean' | 'string' | 'number'> = {
   allowAnswer: 'boolean', hideFromCapture: 'boolean', directJump: 'boolean', idleVisible: 'boolean', hotkey: 'boolean',
   record: 'boolean', sounds: 'boolean', systemNotifications: 'boolean', orcaSource: 'boolean',
-  preset: 'string', displayMode: 'string', minWorkSec: 'number'
+  preset: 'string', displayMode: 'string', minWorkSec: 'number', screens: 'string'
 }
 const ISLAND_CHOICES: Record<string, string[]> = { preset: ['quiet', 'standard', 'all'], displayMode: ['auto', 'pill', 'menubar', 'auto+menubar'] }
 const ITEMS_KEY = 'island:items'
@@ -236,6 +237,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     record: boolean
     preset: Config['preset']
     displayMode: string
+    screens: string
     sounds: boolean
     systemNotifications: boolean
     minWorkSec: number
@@ -254,6 +256,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     record: false,
     preset: 'standard',
     displayMode: 'auto',
+    screens: '',
     sounds: true,
     systemNotifications: true,
     minWorkSec: DEFAULT_CONFIG.minWorkSec,
@@ -701,6 +704,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   // ---- helper ----------------------------------------------------------------------------------
   const helperConfig = () => ({
     displayMode: settings.displayMode,
+    screens: parseScreens(settings.screens),
     sounds: settings.sounds,
     hotkey: settings.hotkey,
     hideFromCapture: settings.hideFromCapture,
@@ -799,6 +803,20 @@ export default function activate(orca: OrcaWorkerApi): void {
         // ("开启后，Island 可以向你的终端输入"), sent back as confirmed: true.
         const key = String(msg.key)
         const value = msg.value
+        if (key === 'screens') {
+          const screens = normalizeScreens(value)
+          if (!screens) break
+          const json = Object.keys(screens).length ? JSON.stringify(screens) : ''
+          try {
+            await orca.settings.set('screens', json)
+            settings.screens = json
+            orca.log(`screens set from the island (${Object.keys(screens).length})`)
+          } catch (e) {
+            orca.log(`screens: ${String((e as { code?: string })?.code ?? e)}`)
+          }
+          bridge?.send({ type: 'config', config: helperConfig() })
+          break
+        }
         const kind = ISLAND_SETTINGS[key]
         if (!kind || typeof value !== kind) break
         if (kind === 'string' && !ISLAND_CHOICES[key].includes(value as string)) break
@@ -1252,6 +1270,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     void record('statusBar.pressed', r)
     return r
   }
+  /** Fallback when every display was switched off in the ⚙ panel. */
+  const resetScreens = async () => {
+    await orca.settings.set('screens', '')
+    settings.screens = ''
+    bridge?.send({ type: 'config', config: helperConfig() })
+    return { screens: {} }
+  }
   const reset = async () => {
     for (const it of store.items()) store.markRead([it.id])
     store.dispose()
@@ -1270,6 +1295,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     'island.helper.restart': restartHelper,
     'island.test': test,
     'island.statusClick': statusClick,
+    'island.resetScreens': resetScreens,
     // requests only (no manifest change)
     'island.next': jumpNext,
     /** Status bar pause button (no args): off for 1 hour; pressed while off, on again. As a request:
@@ -1323,7 +1349,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     'island.helperMsg': async (input) => (await onHelper(input as HelperMsg), { ok: true }),
     'island.helper.send': async (input) => ({ sent: bridge?.send(input as HelperMsg) ?? false })
   }
-  const PALETTE = new Set(['island.dump', 'island.clear', 'island.probe', 'island.helper.status', 'island.helper.restart', 'island.test', 'island.statusClick', 'island.power'])
+  const PALETTE = new Set(['island.dump', 'island.clear', 'island.probe', 'island.helper.status', 'island.helper.restart', 'island.test', 'island.statusClick', 'island.resetScreens', 'island.power'])
   for (const [name, fn] of Object.entries(table)) {
     // Answers must be strict JSON: undefined fields are refused ("non-JSON value"), so round-trip.
     orca.panels.handle(name as never, async (input: unknown) => JSON.parse(JSON.stringify((await fn(input)) ?? null)) as never)

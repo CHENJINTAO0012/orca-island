@@ -56,6 +56,7 @@ Windows 和 Linux 上也能安装运行：提供状态栏摘要、系统通知�
 - **不打扰**
   - 锁屏时保持安静，回来后显示一条摘要，例如「你离开的 1 小时 10 分钟里：1 个任务失败…」；点它直接跳到这些新行。
   - 有刘海的 MacBook 上，小岛从刘海里展开；其他屏幕上，它是顶部居中的小药丸。也可以只显示在菜单栏。
+  - 多块屏幕可以分别设置：每块屏单独选择顶部小岛、左侧边栏胶囊或隐藏；新接入的屏幕默认跟随全局设置。
   - 默认在截图和录屏中隐藏（尽力而为）。
 
 ## 操作说明
@@ -80,7 +81,7 @@ Windows 和 Linux 上也能安装运行：提供状态栏摘要、系统通知�
 | 顶部「已完成」页签 | 最近一天内结束的会话（最新在上），包括已读后从列表消失的；点一行或 ↗ 跳到 Orca，× 移除，底部「清空已完成」清空这一页 |
 | 底部「清空已完成 (N)」 | 一次清掉所有已结束的行 |
 | 顶部 ⏻ | 关闭 1 小时、关到明早 8 点，或一直关到你打开 |
-| 顶部 ⚙ | 小岛内设置：提醒强度、声音、系统通知、完成提醒的最短时长、显示位置、空闲时是否显示小岛、截图和录屏时是否隐藏、全局快捷键、点击条目是否直接跳转、是否允许直接回答、是否显示 Orca 里等你决定的事、记录事件；下面列出全部会话，点一条就能改名 |
+| 顶部 ⚙ | 小岛内设置：提醒强度、声音、系统通知、完成提醒的最短时长、显示位置、空闲时是否显示小岛、截图和录屏时是否隐藏、全局快捷键、点击条目是否直接跳转、是否允许直接回答、是否显示 Orca 里等你决定的事、记录事件；下面按屏幕设置显示开关和样式；下面列出全部会话，点一条就能改名 |
 | 任何地方按 ⌃⌥⇧U | 跳到下一条需要你处理的事 |
 
 ![行右侧的操作：↗ 跳到 Orca](docs/screenshots/row-actions.png)
@@ -126,6 +127,7 @@ Windows 和 Linux 上也能安装运行：提供状态栏摘要、系统通知�
 - **「点击条目直接跳转」开关（默认开）。** 开：点一行直接跳到 Orca；关：先打开详情，再点「去 Orca」。小岛 ⚙ 和 Orca 的插件设置里都能改。
 - **「空闲时也显示小岛」开关（默认关）。** 开：没有任何任务时也留一个只带齿轮的小胶囊，点它打开设置；关：像原来一样完全隐藏。
 - **「已完成」页签。** 列表顶部在「项目」「Bot」后面多了一个「已完成」，列出最近一天内结束的会话（完成、失败、已中断），最新的在最上面；已读后从列表消失的也还在。点一行或 ↗ 跳到 Orca，× 移除这一条，底部「清空已完成」清空这一页；超过一天自动清掉，最多保留 50 条。
+- **按屏幕显示与左侧边栏胶囊。** ⚙ → 屏幕 里逐块显示器设置是否显示以及样式（跟随全局 / 顶部小岛 / 左侧边栏）；贴屏幕左边缘垂直居中的竖向胶囊，点击向右展开面板。新屏幕默认显示并跟随全局；全部隐藏后可用命令「Island: Reset screen display settings」恢复。
 - **设置都在小岛里。** ⚙ 面板现在能直接改：提醒强度、声音、系统通知、完成提醒的最短时长、显示位置、空闲时是否显示小岛、截图和录屏时是否隐藏、全局快捷键、点击条目是否直接跳转、是否允许直接回答、是否显示 Orca 里等你决定的事、记录事件。只有「启用 Island」总开关和「Island 程序」仍留在 Orca 的插件设置里。
 - **打开小岛时重新读取 Orca 的项目列表。** 在 Orca 里改了项目图标、项目名或工作区，下次打开小岛就是新的。
 
@@ -144,7 +146,7 @@ Windows 和 Linux 上也能安装运行：提供状态栏摘要、系统通知�
 **测试和文档**
 
 - 自动化测试从 173 条加到 195 条，新增覆盖：无 `mainAgent` 的终端 agent 同步、已读完成项不压过运行中、直接跳转开关、在设置面板里重命名、关掉小岛时不会留下半改名的行、运行中指示器确实在转、⏻ 和 ⚙ 图标大小一致、空闲时是否显示小岛、运行中的行按终端 id 保留、被误删的行会重新补回来、已完成页签只列结束过的会话且 × 和「清空已完成」会移除它们、设置可以从小岛里改且非法值被拒、会话消失后的已完成行仍能跳回它的终端、终端已关闭的行不再猜错，以及 Windows/Linux 的 CLI 路径、数据目录、环境变量、链接打开和 `.cmd` 安全启动。
-- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；版本号 1.0.8。
+- README 改成中文在前、英文在后；收起状态、列表、行操作和设置面板的截图已换成新界面，封面、动图和预览/详情等截图仍是上游的旧界面；多屏按屏设置与左侧边栏新增 3 条测试，`orca plugin test .` 198/198 通过；版本号 1.1.0。
 
 ## 安装
 
@@ -199,6 +201,7 @@ Windows 和 Linux 还没有在实机上测试过，但代码已按平台处理�
 | Island 程序 | Swift | Swift、JXA（只有药丸）或关闭（只用状态栏和通知） |
 | 提醒强度 | 标准 | 安静：只提醒需要你和失败；全部：短任务也提醒 |
 | 显示位置 | 自动 | 刘海或药丸、仅菜单栏图标，或两者都有 |
+| 屏幕显示设置 | 空 | 按显示器保存显示开关和样式（JSON）；在 ⚙ → 屏幕里修改，清空恢复默认 |
 | 声音 | 开 | |
 | 系统通知兜底 | 开 | 小岛无法显示时改用系统通知 |
 | 完成提醒的最短时长（秒） | 20 | 更短的任务完成时不提醒 |
@@ -340,6 +343,7 @@ When it is off, Orca's status bar reads 「Island 已关闭」. Press that, or u
 
 - Silent while the screen is locked. When you come back, one short summary says what changed while you were away (「你离开的 1 小时 10 分钟里：…」), and clicking it opens the list at those rows.
 - On a MacBook with a notch it grows out of the notch. On other screens it is a small pill at the top center. It can also live in the menu bar.
+- Each display can be set separately: top island, a vertical capsule on the left edge, or hidden. New displays show and inherit the global setting by default.
 - Hidden from screenshots and screen recordings by default (best effort).
 
 ![What changed while you were away, as one short summary](media/readme/away.png)
@@ -381,6 +385,7 @@ Against upstream (`0f4bf02`) this fork changes 14 text files and 18 images, abou
 
 - **Rename a session from the list.** The ⚙ panel lists every session under "重命名会话"; click one to turn its title into a field, Enter saves, Esc cancels, and so does closing the island. It renames Orca's own terminal tab, so the tab, sidebar and history change with it.
 - **"点击条目直接跳转" switch (on by default).** On: a click jumps straight to Orca. Off: the detail opens first, then "去 Orca". Available in the island's ⚙ panel and in Orca's plugin settings.
+- **Per-screen display and left sidebar capsule.** In ⚙ → 屏幕, set visibility and style for each display (inherit / top island / left sidebar). The left style is a vertical capsule centered on the left edge that opens a panel to the right. New displays are visible and inherit the global setting; if every display is hidden, run 「Island: Reset screen display settings」 to restore them.
 - **"空闲时也显示小岛" switch (off by default).** On: with nothing to report a small pill with only a gear stays on screen, and clicking it opens the settings. Off: the island hides completely, as before.
 - **A 已完成 tab.** Next to 项目 and Bot at the top of the list: every session that finished in the last day (done, failed, interrupted), newest first, including the ones you already read and that left the list. Click a row or ↗ to jump to Orca, × removes it, and the bottom 清空已完成 empties the tab; entries older than a day drop out, 50 at most.
 - **The settings live in the island.** The ⚙ panel now changes them itself: alert level, sounds, system notifications, the minimum work time for a finished alert, where the island shows, the idle pill, hide from capture, the global shortcut, direct jump, answering, Orca's needs-you items and event recording. Only the master switch (启用 Island) and the helper kind (Island 程序) stay in Orca's plugin settings.
@@ -401,7 +406,7 @@ Against upstream (`0f4bf02`) this fork changes 14 text files and 18 images, abou
 **Tests and docs**
 
 - Automated tests grew from 173 to 195: seeding a terminal agent without `mainAgent`, a read finished row not outranking working rows, the direct-jump switch, renaming from the settings panel, no half-renamed row after closing the island, a working indicator that really rotates, the idle pill switch, a running row kept by its terminal id, a removed row that is re-seeded, equal optical size of ⏻ and ⚙, settings written from the island with bad values refused, a finished row that still lands on its terminal after its session left, a closed terminal that is never guessed, and the Windows/Linux CLI path, data folder, environment, link opener and safe `.cmd` launcher.
-- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; version 1.0.8.
+- README is Chinese first with English after it; the pill, list, row-action and settings screenshots show the new UI, while the cover, GIFs and peek/detail screenshots are still the upstream ones; The multi-display and left-sidebar work adds 3 tests (198/198 with `orca plugin test .`); version 1.1.0.
 
 ![The list](docs/screenshots/list.png)
 
@@ -460,6 +465,7 @@ Most of the settings below can be changed from the island's ⚙ panel; all of th
 | Island 程序 (helper) | Swift | Swift, JXA (pill only), or off (status bar and notifications only) |
 | 提醒强度 (alert level) | 标准 | 安静: only needs-you and failures. 全部: also short turns |
 | 显示位置 (where) | 自动 | Notch or pill, menu-bar icon only, or both |
+| 屏幕显示设置 (screens) | empty | Per-display visibility and style as JSON; edit in ⚙ → 屏幕, clear to reset |
 | 声音 (sounds) | on | |
 | 系统通知兜底 (fallback notifications) | on | System notifications when the island cannot be shown |
 | 完成提醒的最短时长 (min. turn length) | 20 s | Shorter turns finish silently |

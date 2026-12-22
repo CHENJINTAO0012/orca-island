@@ -4,7 +4,7 @@
   "id": "agent-island",
   "publisher": "houpe",
   "name": "Island for Orca",
-  "version": "1.0.8",
+  "version": "1.1.0",
   "description": "A fork of Leo-Ni88/orca-island (MIT). macOS 14+: full notch-style island for Orca—see which agents need you, finished or failed at a glance, and jump straight to them. Windows/Linux: installable with status bar summaries, system notifications, bot/terminal jumps and session renaming (no native island UI yet). This fork adds a narrower pill, an animated running indicator, a 已完成 tab, session renaming and a direct-jump switch.",
   "author": {
     "name": "Leo-Ni88",
@@ -123,6 +123,10 @@
       {
         "id": "island.power",
         "title": "Island: Turn the island off for 1 hour"
+      },
+      {
+        "id": "island.resetScreens",
+        "title": "Island: Reset screen display settings"
       }
     ],
     "statusBarItems": [
@@ -210,6 +214,13 @@
           "仅菜单栏图标",
           "自动 + 菜单栏图标"
         ]
+      },
+      {
+        "key": "screens",
+        "title": "屏幕显示设置",
+        "description": "按显示器保存显示开关和样式（JSON）。在 Island 的 ⚙ → 屏幕里修改；清空可恢复默认。",
+        "type": "string",
+        "default": ""
       },
       {
         "key": "sounds",
