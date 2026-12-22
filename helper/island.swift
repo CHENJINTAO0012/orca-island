@@ -1000,13 +1000,14 @@ struct ChoiceRow: View {
         HStack(alignment: .top) {
             RowLabel(title: title, text: text)
             Spacer(minLength: 12)
-            HStack(spacing: 5) {
-                Text(options.first { $0.0 == value }?.1 ?? value).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
-                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.6))
-            }
-            .padding(.horizontal, 9).frame(width: boxW, alignment: .center).frame(height: 24).background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(open ? 0.18 : 0.1))).contentShape(Rectangle())
-            .onTapGesture { if enabled { open.toggle() } }
-            .overlay(alignment: .topTrailing) {
+            // Inline options push the rows below down; an overlay tucked under a later card swallows taps.
+            VStack(alignment: .trailing, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(options.first { $0.0 == value }?.1 ?? value).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.6))
+                }
+                .padding(.horizontal, 9).frame(width: boxW, alignment: .center).frame(height: 24).background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(open ? 0.18 : 0.1))).contentShape(Rectangle())
+                .onTapGesture { if enabled { open.toggle() } }
                 if open && enabled {
                     VStack(spacing: 0) {
                         ForEach(options, id: \.0) { o in
@@ -1022,11 +1023,9 @@ struct ChoiceRow: View {
                     }
                     .frame(width: boxW).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.18)))
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.14), lineWidth: 1))
-                    .offset(y: 27)
                 }
             }
         }
-        .zIndex(open ? 1 : 0)
     }
 }
 
