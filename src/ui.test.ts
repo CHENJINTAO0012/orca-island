@@ -907,7 +907,7 @@ test('real helper: the ⚙ panel shows the settings the worker sent and writes a
   b.stop()
 })
 
-test('real helper: per-screen style switches a screen to a left sidebar pill and back', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
+test('real helper: per-screen style switches a screen to a left or right sidebar pill and back', { skip: process.platform !== 'darwin' || !existsSync(bin) } as never, async () => {
   const msgs: HelperMsg[] = []
   const b = new IslandBridge({ pluginDir: resolve(import.meta.dirname, '..'), kind: 'swift', bundleId: 'none', env: { ISLAND_OFFSCREEN: '1', ISLAND_LOCK_PATH: `/tmp/orca-island-test-${process.pid}-screens.lock` }, config: () => ({ hotkey: false, directJump: true, screens: {} }), log: () => {}, onMessage: (m) => msgs.push(m) })
   onExit.push(() => b.stop())
@@ -917,7 +917,7 @@ test('real helper: per-screen style switches a screen to a left sidebar pill and
     const n = msgs.filter((m) => m.type === 'state').length
     b.send({ type: 'debug_state' })
     for (let i = 0; i < 100 && msgs.filter((m) => m.type === 'state').length === n; i++) await tick(20)
-    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string; screens: { id: string }[]; panels: { sidebar: boolean; w: number; index: number }[] }
+    return msgs.filter((m) => m.type === 'state').at(-1) as unknown as { mode: string; screens: { id: string }[]; panels: { sidebar: boolean; right: boolean; w: number; x: number; index: number }[] }
   }
   const s0 = await state()
   assert.equal(s0.panels.length, 1)
@@ -935,6 +935,7 @@ test('real helper: per-screen style switches a screen to a left sidebar pill and
   const s2 = await state()
   assert.equal(s2.mode, 'list')
   assert.equal(s2.panels[0].w, 440, 'sidebar expands to the full panel width')
+  assert.equal(s2.panels[0].x, 0, 'left sidebar stays on the left edge')
   const before = msgs.filter((m) => m.type === 'setting').length
   b.send({ type: 'debug_act', action: 'settings', data: { screen: 0 } })
   await tick(200)
@@ -948,6 +949,11 @@ test('real helper: per-screen style switches a screen to a left sidebar pill and
   b.send({ type: 'config', config: { hotkey: false, directJump: true, screens: { [key]: { visible: true, style: 'sidebar' } } } })
   await tick(350)
   assert.equal((await state()).panels[0].w, 440, 'restored while settings stays open')
+  b.send({ type: 'config', config: { hotkey: false, directJump: true, screens: { [key]: { visible: true, style: 'right' } } } })
+  await tick(350)
+  const sr = await state()
+  assert.deepEqual([sr.panels[0].sidebar, sr.panels[0].right, sr.panels[0].w], [true, true, 440], 'right sidebar expands left from the right edge')
+  assert.ok(sr.panels[0].x > 0, 'right sidebar panel is anchored to the right edge')
   b.stop()
 })
 

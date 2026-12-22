@@ -1,10 +1,10 @@
 // Per-display settings, stored as JSON in the `screens` setting and sent as an object to the helper.
-export type ScreenStyle = 'inherit' | 'top' | 'sidebar'
+export type ScreenStyle = 'inherit' | 'top' | 'sidebar' | 'right'
 export type ScreenPref = { visible: boolean; style: ScreenStyle }
 export type ScreenMap = Record<string, ScreenPref>
 
 const KEYS = /^[A-Za-z0-9:_-]{1,128}$/
-const STYLES: ScreenStyle[] = ['inherit', 'top', 'sidebar']
+const STYLES: ScreenStyle[] = ['inherit', 'top', 'sidebar', 'right']
 
 /** Parses stored JSON or a helper map; undefined when the input is not a map at all. */
 export function normalizeScreens(input: unknown): ScreenMap | undefined {

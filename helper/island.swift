@@ -139,7 +139,7 @@ func label(_ state: String) -> String {
 
 // MARK: - Row models and text measurement (built off the main thread)
 
-struct RowVM: Equatable { var id, state, title, sub, detail, status, jump: String; var source = ""; var isNew, unread: Bool; var height: CGFloat }
+struct RowVM: Equatable { var id, state, title, sub, detail, status, jump: String; var source = ""; var isNew, unread: Bool; var height: CGFloat; var titleH: CGFloat = 18 }
 /// A session that finished: the 已完成 tab, newest first.
 struct HistoryRow: Equatable { var id, state, title, sub, status: String }
 func parseHistory(_ d: [String: Any]) -> HistoryRow? {
@@ -167,16 +167,25 @@ final class Builder {
     func layout(_ d: Detail, done: @escaping (DetailLayout) -> Void) {
         q.async { let l = self.measure(d); DispatchQueue.main.async { done(l) } }
     }
+    /// Long titles wrap to a second line instead of ending in an ellipsis.
+    private static func titleHeight(_ s: String, isNew: Bool) -> CGFloat {
+        let w: CGFloat = isNew ? 220 : 246
+        let r = (s as NSString).boundingRect(with: NSSize(width: w, height: 4000), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold)])
+        return min(34, max(18, ceil(r.height) + 2))
+    }
     private static func row(_ it: Item) -> LineVM {
         let detail = it.state == "working" ? "" : (it.detail ?? "")
-        let h: CGFloat = 12 + 18 + (it.sub.isEmpty ? 0 : 16) + (detail.isEmpty ? 0 : 16) + 4
-        return LineVM(id: "r:" + it.id, height: h, kind: .row(RowVM(id: it.id, state: it.state, title: it.reply ? "\(it.title) 回复了" : it.title, sub: it.sub, detail: detail,
-            status: "\(label(it.state)) \(ago(it.state == "working" ? it.startedAt : it.stateSince))", jump: it.jump, source: it.source, isNew: it.isNew, unread: it.unread, height: h)))
+        let title = it.reply ? "\(it.title) 回复了" : it.title
+        let th = titleHeight(title, isNew: it.isNew)
+        let h: CGFloat = 12 + th + (it.sub.isEmpty ? 0 : 16) + (detail.isEmpty ? 0 : 16) + 4
+        return LineVM(id: "r:" + it.id, height: h, kind: .row(RowVM(id: it.id, state: it.state, title: title, sub: it.sub, detail: detail,
+            status: "\(label(it.state)) \(ago(it.state == "working" ? it.startedAt : it.stateSince))", jump: it.jump, source: it.source, isNew: it.isNew, unread: it.unread, height: h, titleH: th)))
     }
     static func historyLines(_ rows: [HistoryRow]) -> [LineVM] {
         rows.map { h in
-            let height: CGFloat = 12 + 18 + (h.sub.isEmpty ? 0 : 16) + 4
-            return LineVM(id: "h:" + h.id, height: height, kind: .row(RowVM(id: h.id, state: h.state, title: h.title, sub: h.sub, detail: "", status: h.status, jump: "跳到 Orca", source: "", isNew: false, unread: false, height: height)))
+            let th = titleHeight(h.title, isNew: false)
+            let height: CGFloat = 12 + th + (h.sub.isEmpty ? 0 : 16) + 4
+            return LineVM(id: "h:" + h.id, height: height, kind: .row(RowVM(id: h.id, state: h.state, title: h.title, sub: h.sub, detail: "", status: h.status, jump: "跳到 Orca", source: "", isNew: false, unread: false, height: height, titleH: th)))
         }
     }
     private static func lines(_ items: [String: Item], _ groups: [IslandGroup]) -> [LineVM] {
@@ -339,7 +348,9 @@ struct IslandShape: Shape {
     var width: CGFloat, height: CGFloat, radius: CGFloat
     var squareTop: Bool
     var squareLeft = false
+    var squareRight = false
     var leading = false
+    var trailing = false
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { AnimatablePair(width, AnimatablePair(height, radius)) }
         set { width = newValue.first; height = newValue.second.first; radius = newValue.second.second }
@@ -347,9 +358,11 @@ struct IslandShape: Shape {
     func path(in r: CGRect) -> Path {
         let w = max(0, width), h = max(0, height), rad = min(max(0, radius), min(w, h) / 2)
         let radii = squareLeft ? RectangleCornerRadii(bottomTrailing: rad, topTrailing: rad)
+            : squareRight ? RectangleCornerRadii(topLeading: rad, bottomLeading: rad)
             : squareTop ? RectangleCornerRadii(bottomLeading: rad, bottomTrailing: rad)
             : RectangleCornerRadii(topLeading: rad, bottomLeading: rad, bottomTrailing: rad, topTrailing: rad)
-        return Path(roundedRect: CGRect(x: leading ? r.minX : r.midX - w / 2, y: 0, width: w, height: h),
+        let x = leading ? r.minX : trailing ? r.maxX - w : r.midX - w / 2
+        return Path(roundedRect: CGRect(x: x, y: 0, width: w, height: h),
                     cornerRadii: radii, style: .continuous)
     }
 }
@@ -357,6 +370,7 @@ struct IslandShape: Shape {
 struct Geo: Equatable {
     var barH: CGFloat, notchW: CGFloat, maxH: CGFloat, canvasW: CGFloat
     var sidebar = false
+    var sidebarRight = false
     var notch: Bool { notchW > 0 }
     static let openW: CGFloat = 440
     /// The widest the pill gets: a jump hint naming one item and the steps to it.
@@ -509,12 +523,13 @@ struct IslandView: View {
         let rest = mode == .pill
         // On a notch the pill is fused to the screen edge; every expanded panel gets all four corners rounded.
         let sidebar = geo.sidebar
+        let right = geo.sidebarRight
         let squareTop = !sidebar && geo.notch && (mode == .pill || mode == .hidden)
         let topY = sidebar ? (geo.maxH + 20 - size.height) / 2 : 0
-        let align: Alignment = sidebar ? .topLeading : .top
+        let align: Alignment = sidebar ? (right ? .topTrailing : .topLeading) : .top
         ZStack(alignment: align) {
-            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar, leading: sidebar).fill(.black)
-            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar, leading: sidebar)
+            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar && !right, squareRight: sidebar && right, leading: sidebar && !right, trailing: sidebar && right).fill(.black)
+            IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar && !right, squareRight: sidebar && right, leading: sidebar && !right, trailing: sidebar && right)
                 .stroke(accent.opacity(hovered ? 0.9 : rest ? 0.16 : 0.9), lineWidth: hovered ? 1.5 : rest ? 0.75 : 1.5)
                 .padding(.top, squareTop ? 0 : 1)
                 .shadow(color: accent.opacity(hovered ? 0.5 : rest && m.top?.state == "needs_you" ? 0.22 : 0), radius: hovered ? 6 : 8)
@@ -522,7 +537,7 @@ struct IslandView: View {
                 .opacity(mode == .hidden ? 0 : 1)
             ZStack(alignment: align) {
                 switch content {
-                case .pill: Group { if sidebar { sidebarPill } else { pill } }.frame(width: size.width, height: size.height, alignment: sidebar ? .leading : .center).transition(fade)
+                case .pill: Group { if sidebar { sidebarPill } else { pill } }.frame(width: size.width, height: size.height, alignment: sidebar ? (right ? .trailing : .leading) : .center).transition(fade)
                 case .peek: peekView.frame(width: geo.size(.peek, m).width).transition(fade)
                 default: EmptyView()
                 }
@@ -530,7 +545,7 @@ struct IslandView: View {
                 mounted(.settings) { SettingsView(allow: m.allowAnswer, granted: m.answerGranted, confirming: m.confirmAnswer, hide: m.hideFromCapture, direct: m.directJump, idle: m.idleVisible, prefs: m.prefs, screens: m.screens, renameRows: m.list.map { RenameRow(id: $0.id, title: $0.title, meta: $0.sub.isEmpty ? $0.group : $0.sub) }, editingId: m.editingId, draft: $m.draft, act: act) }
                 mounted(.detail) { DetailView(d: m.detail, lay: m.lay, state: m.items[m.detail.id]?.state ?? "working", status: m.status, sending: m.sending, draft: $m.draft, act: act).equatable() }
             }
-            .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar, leading: sidebar))
+            .clipShape(IslandShape(width: size.width, height: size.height, radius: r, squareTop: squareTop, squareLeft: sidebar && !right, squareRight: sidebar && right, leading: sidebar && !right, trailing: sidebar && right))
         }
         .frame(width: geo.canvasW, height: geo.maxH + 20, alignment: align)
         .offset(y: topY)
@@ -741,9 +756,10 @@ struct RowView: View, Equatable {
                     TextField("", text: $draft).textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
                         .onSubmit { act("rename_end", ["id": r.id, "name": draft]) }
                 } else {
-                    Text(r.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                    Text(r.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }.frame(height: 18)
+            }.frame(height: r.titleH, alignment: .center)
             if !r.sub.isEmpty { Text(r.sub).font(.system(size: 11)).dim().lineLimit(1).frame(height: 16) }
             if !r.detail.isEmpty { Text(r.detail).font(.system(size: 11)).dim(0.9).lineLimit(1).frame(height: 16) }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -927,7 +943,7 @@ struct Prefs: Equatable {
                 guard !k.isEmpty, k.count <= 128, k.allSatisfy({ $0.isLetter || $0.isNumber || $0 == ":" || $0 == "_" || $0 == "-" }),
                       let p = v as? [String: Any] else { continue }
                 let st = p["style"] as? String ?? "inherit"
-                screens[k] = ScreenPref(visible: p["visible"] as? Bool ?? true, style: ["inherit", "top", "sidebar"].contains(st) ? st : "inherit")
+                screens[k] = ScreenPref(visible: p["visible"] as? Bool ?? true, style: ["inherit", "top", "sidebar", "right"].contains(st) ? st : "inherit")
             }
         }
     }
@@ -1050,7 +1066,6 @@ struct SettingsView: View {
     @FocusState private var focus: String?
     private func set(_ key: String, _ value: Any) { act("set_pref", ["key": key, "value": value]) }
     var body: some View {
-        // Scrolls: on a short screen the rows below still have to be reachable.
         // Scrolls: on a short screen the rows below still have to be reachable. The list of choices
         // a dropdown opens is an overlay, so it is not cut by this scroll view's rows.
         ScrollView {
@@ -1088,7 +1103,7 @@ struct SettingsView: View {
                                         .contentShape(Rectangle())
                                         .onTapGesture { act("set_screen", ["screen": s.id, "visible": !s.visible]) }
                                 }
-                                ChoiceRow(title: "样式", text: "", value: s.style, options: [("inherit", "跟随全局"), ("top", "顶部小岛"), ("sidebar", "左侧边栏")], enabled: s.visible) { style in
+                                ChoiceRow(title: "样式", text: "", value: s.style, options: [("inherit", "跟随全局"), ("top", "顶部小岛"), ("sidebar", "左侧边栏"), ("right", "右侧边栏")], enabled: s.visible) { style in
                                     act("set_screen", ["screen": s.id, "style": style])
                                 }
                                 .opacity(s.visible ? 1 : 0.45)
@@ -1268,14 +1283,14 @@ final class ScreenIsland {
     let screen: NSScreen, index: Int, geo: Geo, panel: IslandPanel, host: IslandHost
     unowned let island: Island
 
-    init(screen: NSScreen, index: Int, forcePill: Bool, sidebar: Bool = false, island: Island, offscreen: Bool) {
+    init(screen: NSScreen, index: Int, forcePill: Bool, sidebar: Bool = false, sidebarRight: Bool = false, island: Island, offscreen: Bool) {
         self.screen = screen; self.index = index; self.island = island
         let f = screen.frame, nh = screen.safeAreaInsets.top
         var notchW: CGFloat = 0, barH = max(f.maxY - screen.visibleFrame.maxY, 24) - 2, x = f.midX
         if sidebar {
-            geo = Geo(barH: 44, notchW: 0, maxH: (f.height * 0.6).rounded(), canvasW: max(Geo.hintW, 220) + 60, sidebar: true)
+            geo = Geo(barH: 44, notchW: 0, maxH: (f.height * 0.82).rounded(), canvasW: max(Geo.hintW, 220) + 60, sidebar: true, sidebarRight: sidebarRight)
             let h = geo.maxH + 20
-            panel = IslandPanel(contentRect: NSRect(x: f.minX, y: offscreen ? -20000 : f.midY - h / 2, width: geo.canvasW, height: h),
+            panel = IslandPanel(contentRect: NSRect(x: sidebarRight ? f.maxX - geo.canvasW : f.minX, y: offscreen ? -20000 : f.midY - h / 2, width: geo.canvasW, height: h),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         } else {
             if nh > 0, !forcePill, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
@@ -1306,7 +1321,8 @@ final class ScreenIsland {
         let s = geo.size(open ? m.mode : m.mode == .peek ? .peek : m.mode == .hidden ? .hidden : .pill, m)
         let g: CGFloat = m.hoverScreen == index && !open ? 6 : 0
         let topY = geo.sidebar ? (geo.maxH + 20 - s.height) / 2 : 0
-        return CGRect(x: geo.sidebar ? 0 : (geo.canvasW - s.width - g) / 2, y: topY, width: s.width + g, height: s.height + g / 3)
+        let x = !geo.sidebar ? (geo.canvasW - s.width - g) / 2 : geo.sidebarRight ? geo.canvasW - s.width - g : 0
+        return CGRect(x: x, y: topY, width: s.width + g, height: s.height + g / 3)
     }
     func contains(_ p: NSPoint) -> Bool {
         let r = hit, f = panel.frame
@@ -1375,15 +1391,16 @@ final class Island: NSObject, NSMenuDelegate {
         return all.enumerated().compactMap { i, s in
             let p = model.prefs.screens[screenKey(s)] ?? ScreenPref()
             guard p.visible else { return nil }
-            var forcePill = false, sidebar = false
+            var forcePill = false, sidebar = false, right = false
             switch p.style {
             case "sidebar": sidebar = true
+            case "right": sidebar = true; right = true
             case "top": break
             default:
                 if displayMode == "menubar" { return nil }
                 forcePill = displayMode == "pill"
             }
-            return ScreenIsland(screen: s, index: i, forcePill: forcePill, sidebar: sidebar, island: self, offscreen: OFFSCREEN)
+            return ScreenIsland(screen: s, index: i, forcePill: forcePill, sidebar: sidebar, sidebarRight: right, island: self, offscreen: OFFSCREEN)
         }
     }
 
@@ -1669,7 +1686,7 @@ final class Island: NSObject, NSMenuDelegate {
             var prefs = model.prefs
             var p = prefs.screens[id] ?? ScreenPref()
             if let v = d["visible"] as? Bool { p.visible = v }
-            if let st = d["style"] as? String, ["inherit", "top", "sidebar"].contains(st) { p.style = st }
+            if let st = d["style"] as? String, ["inherit", "top", "sidebar", "right"].contains(st) { p.style = st }
             prefs.screens[id] = p
             model.prefs = prefs
             model.screens = screenRows()
@@ -1992,7 +2009,7 @@ final class Island: NSObject, NSMenuDelegate {
                   "screenPrefs": model.prefs.screens.mapValues { ["visible": $0.visible, "style": $0.style] }, "screens": model.screens.map { ["id": $0.id, "name": $0.name, "visible": $0.visible, "style": $0.style] },
                   "lines": model.lines.map { l -> String in switch l.kind { case .row(let r): return "r:" + r.id; case .section(let n): return "s:" + n; case .group(let n, _, _, let c, _, _): return "g:" + n + "|" + c.map { "\($0.symbol)\($0.n)" }.joined() } }, "hotkey": hotKeys[1] != nil, "navKeys": hotKeys.keys.filter { $0 > 1 }.count, "statusItem": statusItem != nil,
                   "panels": screens.map { ["notch": $0.geo.notch, "barH": $0.geo.barH, "visible": $0.panel.isVisible, "key": $0.panel.isKeyWindow, "canKey": $0.panel.canBecomeKey, "clickThrough": $0.panel.ignoresMouseEvents,
-                                           "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "screen": $0.screen.localizedName, "index": $0.index, "sidebar": $0.geo.sidebar] }])
+                                           "w": $0.hit.width, "h": $0.hit.height, "frame": NSStringFromRect($0.panel.frame), "x": $0.panel.frame.origin.x, "screen": $0.screen.localizedName, "index": $0.index, "sidebar": $0.geo.sidebar, "right": $0.geo.sidebarRight] }])
         case "record": // demo frames: the island's own view, never the screen
             // SwiftUI animates on the real clock, so the shape is sampled at a steady pace: each frame
             // is drawn when due and written later. With demo_clock `slow`, motion runs SLOW times
