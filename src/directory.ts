@@ -174,14 +174,16 @@ const byRank = (a: Item, b: Item): number => rank(a) - rank(b) || (rank(a) === 0
 export function buildGroups(items: Item[], mode: GroupMode, toggled: Map<string, boolean> = new Map(), icons: Map<string, string> = new Map()): Group[] {
   const buckets = new Map<string, Item[]>()
   for (const i of items) {
-    const name = mode === 'bot' ? (i.bot ?? MINE) : (i.project ?? (i.bot ? 'Bots' : i.kind && i.kind !== 'session' ? 'Orca' : '其他'))
+    // 项目 tab lists terminal sessions by project only; a bot's chat, items and dispatched workers all carry `bot`.
+    if (mode === 'project' && i.bot) continue
+    const name = mode === 'bot' ? (i.bot ?? MINE) : (i.project ?? (i.kind && i.kind !== 'session' ? 'Orca' : '其他'))
     buckets.set(name, [...(buckets.get(name) ?? []), i])
   }
   const groups = [...buckets].map(([name, list]) => {
     const sorted = [...list].sort(byRank)
     const sections = new Map<string, string[]>()
     for (const i of sorted) {
-      const sub = mode === 'project' ? (name === 'Bots' ? (i.bot ?? '') : (i.workspace ?? '')) : ''
+      const sub = mode === 'project' ? (i.workspace ?? '') : ''
       sections.set(sub, [...(sections.get(sub) ?? []), i.id])
     }
     const counts: Counts = { needs_you: 0, failed: 0, done: 0, working: 0 }

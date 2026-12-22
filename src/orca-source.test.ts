@@ -278,12 +278,11 @@ describe('names and groups', () => {
     mk(CHAT), mk(WORKER), mk('tab-9:pane-9'),
     mk(CHAT, { id: 'x:item:1', kind: 'bot_item', state: 'needs_you', unread: true, bot: 'alpha', project: 'Bots' })
   ]
-  test('project tree', () => {
+  test('project tree: terminal sessions by project; a bot, its item and its dispatched worker stay in the Bot tab', () => {
     const g = buildGroups(all(), 'project')
-    assert.deepEqual(g.map((x) => x.name), ['Bots', 'demo-repo'])
-    assert.deepEqual(g[0].sections, [{ name: 'alpha', ids: ['x:item:1', CHAT] }])
-    assert.deepEqual(g[1].sections, [{ name: 'feature', ids: [WORKER] }, { name: 'main', ids: ['tab-9:pane-9'] }])
-    assert.deepEqual(g[0].counts, { needs_you: 1, failed: 0, done: 0, working: 1 })
+    assert.deepEqual(g.map((x) => x.name), ['demo-repo'])
+    assert.deepEqual(g[0].sections, [{ name: 'main', ids: ['tab-9:pane-9'] }])
+    assert.deepEqual(g[0].counts, { needs_you: 0, failed: 0, done: 0, working: 1 })
   })
   test('bot tree: chat, its worker and its item under the bot; plain terminal under 我的会话', () => {
     const g = buildGroups(all(), 'bot')

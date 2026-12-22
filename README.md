@@ -23,7 +23,7 @@ Windows 和 Linux 上也能安装运行：提供状态栏摘要、系统通知�
   - 完成和失败也会提示，并播放简短的提示音（可关闭）。
   - 运行中的 agent 只更新计数。列表不会自己打开，预览会自动收起。
 - **所有事情一个列表**
-  - 点击小岛打开列表，可按项目或按 Bot 分组；「已完成」页签列出最近一天结束的会话。
+  - 点击小岛打开列表，可按项目或按 Bot 分组；项目页签只放终端会话，Bot 及其问题、派出的会话都在 Bot 页签；「已完成」页签列出最近一天结束的会话。
   - 列表包括：终端会话、等你决定的 Orca bot 问题、插件授权、失败的自动化，以及编排关卡。
   - 每行最前面是状态（运行中是一个转动的圆弧），副标题里已经写明它来自哪里。
   - 悬停只会让小岛变大、发光，不会打开列表。
@@ -270,7 +270,7 @@ Finished and failed turns show too, each with a short sound that you can turn of
 
 #### Everything in one list
 
-Click the island to open the list. It holds every agent, grouped by project or by bot; the 已完成 tab lists the sessions that finished in the last day, newest first:
+Click the island to open the list. It holds every agent, grouped by project or by bot (the project tab lists terminal sessions only; a bot, its questions and the sessions it dispatched live in the bot tab); the 已完成 tab lists the sessions that finished in the last day, newest first:
 - terminal sessions,
 - Orca bot questions waiting for your decision,
 - plugin approvals,
