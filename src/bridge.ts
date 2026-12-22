@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, chmodSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-export type HelperKind = 'swift' | 'jxa'
+export type HelperKind = 'swift' | 'jxa' | 'wpf'
 export type HelperMsg = { v?: number; type: string; [k: string]: unknown }
 
 export type BridgeOptions = {
@@ -29,6 +29,7 @@ export type BridgeOptions = {
 
 export function helperCommand(pluginDir: string, kind: HelperKind, binary?: string): { cmd: string; args: string[] } {
   if (kind === 'jxa') return { cmd: '/usr/bin/osascript', args: ['-l', 'JavaScript', join(pluginDir, 'helper', 'island.jxa.js')] }
+  if (kind === 'wpf') return { cmd: 'powershell.exe', args: ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(pluginDir, 'helper', 'island.wpf.ps1')] }
   return { cmd: binary ?? join(pluginDir, 'helper', 'bin', 'island-helper'), args: [] }
 }
 
@@ -71,7 +72,7 @@ export class IslandBridge {
     const sp = this.o.spawnFn ?? spawn
     let child: ChildProcess
     try {
-      child = sp(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], detached: false, env: { ...process.env, ...(this.o.env ?? {}) } })
+      child = sp(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], detached: false, env: { ...process.env, ...(this.o.env ?? {}) }, windowsHide: true })
     } catch (e) {
       this.lastError = `spawn threw: ${String(e)}`
       this.o.log(this.lastError)

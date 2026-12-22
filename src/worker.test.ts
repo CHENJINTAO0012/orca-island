@@ -198,9 +198,9 @@ test('statusText and notificationFor', () => {
   assert.equal(n.title, 'Island for Orca: 3 个完成')
 })
 
-for (const kind of ['swift', 'jxa'] as const) {
-  const bin = kind === 'swift' ? resolve(pluginDir, 'helper/bin/island-helper') : resolve(pluginDir, 'helper/island.jxa.js')
-  test(`${kind} helper: spawn, ready, ping/pong, exit on stdin EOF`, { skip: process.platform !== 'darwin' || !existsSync(bin) }, async () => {
+for (const kind of ['swift', 'jxa', 'wpf'] as const) {
+  const bin = resolve(pluginDir, kind === 'swift' ? 'helper/bin/island-helper' : kind === 'wpf' ? 'helper/island.wpf.ps1' : 'helper/island.jxa.js')
+  test(`${kind} helper: spawn, ready, ping/pong, exit on stdin EOF`, { skip: process.platform !== (kind === 'wpf' ? 'win32' : 'darwin') || !existsSync(bin) }, async () => {
     const msgs: HelperMsg[] = []
     let resolveReady!: () => void
     const ready = new Promise<void>((r) => (resolveReady = r))

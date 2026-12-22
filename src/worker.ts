@@ -897,7 +897,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       orca.log('island is off: no helper')
       return
     }
-    if (kind === 'off' || process.platform !== 'darwin') {
+    if (kind === 'off') {
+      orca.log('helper disabled (kind=off): L1 + L3 only')
+      return
+    }
+    if (process.platform === 'win32') {
+      // Swift/JXA cannot run here: the WPF helper speaks the same JSON Lines protocol.
+      kind = 'wpf'
+    } else if (process.platform !== 'darwin') {
       orca.log(`helper disabled (kind=${kind}, platform=${process.platform}): L1 + L3 only`)
       return
     }
@@ -921,6 +928,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (helperUp) {
           pushGroups()
           pushHistory()
+          // The pill reads only $S.summary: replay the current summary or the fresh helper hides it (idleVisible off).
+          b.send({ type: 'summary', ...store.summary(), finished: store.finishedCount() })
         }
         if (helperUp && pendingSummary) {
           // The unlock summary's path: shown after the first input, no sound.
