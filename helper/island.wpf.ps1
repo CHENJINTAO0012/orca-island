@@ -271,7 +271,9 @@ function Render-Pill {
   $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $ageMsec = 0
   foreach ($it in $S.items.Values) {
-    if ([string]$it.state -eq 'working' -and $it.startedAt) { $ageMsec = [Math]::Max($ageMsec, $now - [double]$it.startedAt) }
+    # 等待: the oldest wait, as its row and the macOS pill show it (not an unrelated running task); otherwise the longest-running task.
+    $from = if ($blocked -gt 0) { if ([string]$it.state -eq 'needs_you') { $it.stateSince } } elseif ([string]$it.state -eq 'working') { $it.startedAt }
+    if ($from) { $ageMsec = [Math]::Max($ageMsec, $now - [double]$from) }
   }
   $ageText = Format-Age $ageMsec
   # Rebuild only when something shown changed: the 1 s tick used to replace the pill under a hovering mouse,

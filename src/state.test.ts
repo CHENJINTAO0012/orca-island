@@ -177,6 +177,31 @@ describe('real-data mapping', () => {
     assert.equal(h.alerts.length, 1)
   })
 
+  test('an answered prompt resumes the turn with its original stateStartedAt (Orca chats): the row goes back to working', () => {
+    const h = setup()
+    turn(h, 'p1', 10_000)
+    const turnStart = h.items.get('s:s-p1')!.startedAt
+    h.emit('p1', 'waiting')
+    h.clock.advance(2_000)
+    assert.equal(h.items.get('s:s-p1')?.state, 'needs_you')
+    h.emit('p1', 'working', { startedAt: turnStart })
+    h.clock.advance(2_000)
+    assert.equal(h.items.get('s:s-p1')?.state, 'working')
+    assert.equal(h.store.summary().blocked, 0)
+  })
+
+  test('the same inside the 1.5 s stable window: no needs-you is shown for a prompt answered that fast', () => {
+    const h = setup()
+    turn(h, 'p1', 10_000)
+    const turnStart = h.items.get('s:s-p1')!.startedAt
+    h.emit('p1', 'waiting')
+    h.clock.advance(500)
+    h.emit('p1', 'working', { startedAt: turnStart })
+    h.clock.advance(10_000)
+    assert.equal(h.items.get('s:s-p1')?.state, 'working')
+    assert.equal(h.alerts.length, 0)
+  })
+
   test('new session in the same pane replaces the old item', () => {
     const h = setup()
     turn(h, 'p1', 30_000)

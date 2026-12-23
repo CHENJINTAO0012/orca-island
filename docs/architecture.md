@@ -41,7 +41,7 @@ Items are keyed by session (`s:<sessionId>`, else `p:<paneKey>`). Rules learned 
 | `done` before any `working` | ignored | Every new session starts with a spurious `done` |
 | `working` | counts only | Cancels a pending done or needs-you, which absorbs waiting↔working flicker |
 
-- **Deduplication.** Frames are deduped on `(state, stateStartedAt, outcome)`, and older frames are dropped.
+- **Deduplication.** Frames are deduped on `(state, stateStartedAt, outcome)`, and older frames are dropped. One exception: a `working` frame that ends a needs-you, because an answered prompt resumes the same turn with the turn's own (older) `stateStartedAt`.
 - **Batching.** Alerts within 2.5 s are batched into one peek. Needs-you goes out at once.
 
 **Dismissing.**

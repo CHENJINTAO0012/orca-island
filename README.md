@@ -143,6 +143,7 @@ Windows 和 Linux 上也能安装运行：提供状态栏摘要、系统通知�
 - **emoji 项目图标永远不更新。** 原来只认图片图标。
 - **在 Orca 里改了项目图标，小岛不变。** 现在打开小岛即刷新。
 - **设置页的下拉选项点不到。** 展开的选项原来浮在下面的卡片之上、被后面的卡片盖住，像「右侧边栏」这样的靠下选项点了没反应。现在下拉直接在当前行下方展开并把后面的内容往下推，每个选项都能点到。
+- **回答完提示后，那一行还一直显示「等待」，胶囊的「等待 N」也跟着多算。** Orca 的会话在提示被回答后继续同一轮，发来的 `working` 带的是这一轮原来的开始时间（比提示早），原来被当成过期帧丢掉，行就卡在「等待」直到下一轮开始。现在结束「等待」的 `working` 不再被丢掉。顺带：Windows 胶囊有「等待」时，右侧显示等得最久的那一行的时长（和列表、macOS 一致），不再显示无关的运行中任务的时长。
 
 **测试和文档**
 
@@ -406,6 +407,7 @@ Against upstream (`0f4bf02`) this fork changes 14 text files and 18 images, abou
 - **Emoji project icons never updated** (only image icons were read).
 - **A project icon changed in Orca did not refresh** until the island reopened.
 - **Dropdown options in the settings panel could not be clicked.** The open list floated above the next card and was swallowed by it, so lower choices such as 右侧边栏 did nothing when clicked. Options now expand inline under their row and push the content below down.
+- **A row stayed on 等待 after its prompt was answered, and the pill's 等待 N counted it.** An Orca chat resumes the same turn once the prompt is answered, and that `working` frame carries the turn's original start time (older than the prompt); it was dropped as a stale replay, so the row stuck until the next turn. A `working` frame that ends a needs-you is no longer dropped. Also: with rows waiting, the Windows pill now shows the oldest wait (like its rows and the macOS pill) instead of an unrelated running task's age.
 
 **Tests and docs**
 

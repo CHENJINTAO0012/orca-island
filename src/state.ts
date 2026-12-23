@@ -6,7 +6,8 @@
 // - A finished turn is `done` with NO outcome -> success. `cancellation`/`superseded` -> silent.
 // - Every new session starts with a spurious `done` before its first `working` -> ignored.
 // - `working` is re-sent with the same stateStartedAt -> dedupe on (state, stateStartedAt).
-// - Stale frames can replay an older stateStartedAt -> ignore anything older than what we have.
+// - Stale frames can replay an older stateStartedAt -> ignore anything older than what we have, except a
+//   `working` that ends a needs_you: an answered prompt resumes the turn with the turn's own stateStartedAt.
 // - terminalId/title drop on later frames -> key on paneKey|sessionId, remember terminalId per pane.
 
 export type RawState = 'working' | 'blocked' | 'waiting' | 'done'
@@ -321,7 +322,9 @@ export class SessionStore {
 
     const key = `${effective}:${startedAt}:${outcome ?? ''}`
     if (key === s.lastKey) return // duplicate frame
-    if (startedAt < s.lastStateStartedAt) return // stale replay of an older state
+    // An answered prompt resumes the same turn with the turn's own stateStartedAt, older than the prompt: news, not a stale replay.
+    const resumed = effective === 'working' && (s.state === 'needs_you' || s.pending?.display === 'needs_you')
+    if (startedAt < s.lastStateStartedAt && !resumed) return // stale replay of an older state
     s.lastKey = key
     s.lastStateStartedAt = startedAt
     // Any new state ends a snooze: the prompt was answered, or another one is open.
