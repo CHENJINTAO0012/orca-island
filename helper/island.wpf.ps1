@@ -111,6 +111,12 @@ function Send-Clicked([string]$action, $extra = @{}) {
   Send-Json $o
 }
 
+# Bring Orca to the front, as the macOS helper's activateOrca() does before a jump and for 打开 Orca.
+# The worker's terminal.focus / workspace.open and the orca:// protocol hand-off only act inside Orca; nothing raises its window.
+function Activate-Orca {
+  try { $null = (New-Object -ComObject WScript.Shell).AppActivate('Orca') } catch { }
+}
+
 # A setting: the worker answers with a fresh `config`; show the new value at once so a second click steps from it.
 # The control is updated in place: rebuilding the panel here would leave WPF's hit-tested element detached,
 # and a next click without a mouse move (step + twice) would be dropped.
@@ -234,11 +240,10 @@ $script:onClick = {
         $exe = Join-Path $env:LOCALAPPDATA 'Programs\orca\Orca.exe'
         if (Test-Path $exe) { Start-Process $exe } else { [Console]::Error.WriteLine('island: no orca:// scheme and no Orca.exe') }
       }
-      # The protocol launch only hands the URL to the running Orca; it does not raise its window as macOS `open` does.
-      try { $null = (New-Object -ComObject WScript.Shell).AppActivate('Orca') } catch { }
+      Activate-Orca
     }
     elseif ($tag -like 'dismiss:*') { Send-Clicked 'dismiss' @{ id = $tag.Substring(8) } }
-    else { Send-Clicked 'jump' @{ id = $tag } }
+    else { Activate-Orca; Send-Clicked 'jump' @{ id = $tag }; $S.expanded = $false; $S.powerMenu = $false; $S.view = 'list'; Render-All }
   } catch { [Console]::Error.WriteLine("island click: $_") }
 }
 
