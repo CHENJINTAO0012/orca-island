@@ -78,6 +78,7 @@ Bots that run on another computer are skipped.
 - **Single instance.** A `flock` lock file. A second helper exits with code 3.
 - **Capture.** `sharingType = .none` by default ("hide from capture").
 - `helper/island.jxa.js` is a reduced fallback (pill only) for Macs without the Xcode command-line tools.
+- `helper/island.wpf.ps1` is the Windows helper: PowerShell + WPF, same JSON Lines protocol, pill + list + ⚙ settings (no peeks or detail view). The worker picks it on `win32`; the window is `WS_EX_NOACTIVATE` so clicks never take keyboard focus, lifted only while a rename box is open.
 
 ### Protocol (JSON Lines, one object per line, `v: 1`)
 

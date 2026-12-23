@@ -696,6 +696,7 @@ function Begin-Rename([string]$id) {
   if ($S.editing) { End-Rename $false }
   $S.editing = $id
   $S.draft = [string]$S.items[$id].name
+  if (-not $S.draft) { $S.draft = [string]$S.items[$id].title }
   $S.prevFg = [Island.Win32]::GetForegroundWindow()
   Set-NoActivate $false
   try { [void][Island.Win32]::SetForegroundWindow($script:hwnd); [void]$w.Activate() } catch { }
@@ -912,7 +913,7 @@ $handler = {
         }
       }
       'ping' { Send-Json @{ type = 'pong'; seq = $msg.seq } }
-      'reset' { $S.items.Clear(); $S.groups = @(); $S.history = @(); $S.summary = $null; Render-All }
+      'reset' { $S.items.Clear(); $S.groups = @(); $S.history = @(); $S.summary = $null; $S.editing = $null; $S.editBox = $null; Render-All; if ($S.expanded -and $S.view -eq 'settings') { Render-Panel } }
       default { }
     }
   } catch { [Console]::Error.WriteLine("island msg: $_") }
