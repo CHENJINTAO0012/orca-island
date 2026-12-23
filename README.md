@@ -179,12 +179,14 @@ Orca 会列出插件需要的权限（见 [SECURITY.md](SECURITY.md)），由你
 
 **macOS 14+：全部功能。** 小岛（从刘海展开，或顶部的小药丸）、列表、预览、直接回答和快捷键。编译小程序需要 Xcode 命令行工具；没有时只有药丸（JXA）。
 
-**Windows 和 Linux：没有小岛。** 插件能安装和运行，但只有：
+**Windows：小岛是 WPF 版（PowerShell 绘制，`helper/island.wpf.ps1`）。** 药丸、列表（项目 / Bot / 完成）、⚙ 设置面板（提醒强度、声音、系统通知、最短时长、空闲显示、数据开关、会话重命名）、点击跳转、忽略、暂停和 ⏻ 都有；点击小岛不会抢走键盘焦点，除了在改名框里输入的那几秒。没有的：预览（peek 画面）、详情视图、直接回答、多屏侧栏样式、全局快捷键、截图隐藏。
+
+**Linux：没有小岛。** 插件能安装和运行，但只有：
 - Orca 状态栏里的摘要；
 - 「需要你」和失败时的系统通知（提醒强度不是「安静」时，完成也会通知）；
 - 状态栏里的开关按钮。
 
-Windows 和 Linux 还没有在实机上测试过，但代码已按平台处理：
+Linux 还没有在实机上测试过，但代码已按平台处理：
 - 默认 `orca` 命令行：macOS 用 Orca.app 自带的；Windows 用 `%LOCALAPPDATA%\Programs\Orca\resources\bin\orca.exe`；Linux 用 `orca-ide`。都可以用 `ORCA_CLI_COMMAND` 或[设置](#设置)里的「命令行工具 orca 的路径」覆盖。
 - 数据目录按平台解析（`ORCA_USER_DATA_PATH` 优先），所以也能直接发现新的 bot 事项；如果和 Orca 实际目录不一致，设置这个环境变量即可。
 - 跳到 bot 时，macOS 用 `open`，Linux 用 `xdg-open`，Windows 用 `cmd.exe` 的 `start` 打开 `orca://` 链接。
@@ -444,12 +446,14 @@ On first start the plugin compiles its small Swift helper on your Mac. This take
 
 **macOS 14+: everything.** The island (from the notch, or a pill at the top), the list, peeks, answering and the hotkey. Building the helper needs the Xcode command-line tools; without them you get the pill only (JXA).
 
-**Windows and Linux: no island.** The plugin installs and runs, but you only get:
+**Windows: the island is the WPF build (drawn by PowerShell, `helper/island.wpf.ps1`).** Pill, list (project / bot / finished), the ⚙ settings panel (alert level, sounds, system notifications, minimum work time, idle pill, data switches, session renaming), jump on click, dismiss, snooze and ⏻ are all there; clicking the island never takes keyboard focus, except for the seconds you type in the rename box. Not there: peeks, the detail view, typed answers, per-screen sidebar styles, the global hotkey and hide-from-capture.
+
+**Linux: no island.** The plugin installs and runs, but you only get:
 - the summary in Orca's status bar;
 - system notifications for "needs you" and failures (and finished turns, unless 提醒强度 is 安静);
 - the on/off button in the status bar.
 
-Windows and Linux have not been tested on real machines yet, but the code now handles them by platform:
+Linux has not been tested on a real machine yet, but the code now handles it by platform:
 - Default `orca` CLI: Orca.app's bundled CLI on macOS, `%LOCALAPPDATA%\Programs\Orca\resources\bin\orca.exe` on Windows, and `orca-ide` on Linux. `ORCA_CLI_COMMAND` or 命令行工具 orca 的路径 (orcaCli) in [Settings](#settings) overrides it.
 - The data folder is resolved per platform (`ORCA_USER_DATA_PATH` wins), so new bot items are noticed there too; set that variable if the default differs from Orca's actual folder.
 - Bot links open with `open` on macOS, `xdg-open` on Linux and `cmd.exe`'s `start` on Windows.

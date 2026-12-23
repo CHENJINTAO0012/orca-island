@@ -1,4 +1,4 @@
-# Island for Orca - Windows helper (WPF). Speaks the same JSON Lines protocol as the macOS
+﻿# Island for Orca - Windows helper (WPF). Speaks the same JSON Lines protocol as the macOS
 # helper over stdio: hello -> ready, then summary/upsert/remove/groups/history/config/ping/reset.
 # Renders a pill at the top center of the primary screen; click expands the list panel.
 # v1 scope: display + jump + dismiss + footer actions. Peeks, detail view and typed answers stay macOS-only.
@@ -11,6 +11,10 @@ try {
   Add-Type -AssemblyName WindowsBase
   Add-Type -AssemblyName System.Xaml
 } catch { [Console]::Error.WriteLine("island: Add-Type failed: $_"); exit 1 }
+try {
+  # Non-activating window (WS_EX_NOACTIVATE), toggled off only while a rename box needs the keyboard; focus restoration.
+  Add-Type -Namespace Island -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hh, uint f); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);'
+} catch { [Console]::Error.WriteLine("island: Win32 Add-Type failed: $_"); exit 1 }
 
 [Console]::InputEncoding  = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -31,6 +35,15 @@ $S = @{
   config    = @{}
   expanded  = $false
   powerMenu = $false
+  view      = 'list'    # list | settings (the ⚙ panel)
+  dropdown  = $null     # settings key whose choices are open
+  editing   = $null     # row id being renamed
+  draft     = ''
+  editBox   = $null
+  prevFg    = [IntPtr]::Zero
+  pillKey   = ''        # what the pill currently shows; re-render only when it changes
+  ctrl      = @{}       # settings key -> its live control (updated in place)
+  renameRows = @{}      # session id -> its row in the settings panel's rename list
 }
 
 function BR([string]$hex) { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($hex)) }
@@ -98,6 +111,68 @@ function Send-Clicked([string]$action, $extra = @{}) {
   Send-Json $o
 }
 
+# A setting: the worker answers with a fresh `config`; show the new value at once so a second click steps from it.
+# The control is updated in place: rebuilding the panel here would leave WPF's hit-tested element detached,
+# and a next click without a mouse move (step + twice) would be dropped.
+function Send-Setting([string]$key, $value) {
+  $S.config.$key = $value
+  Update-Control $key
+  Send-Json @{ type = 'clicked'; action = 'setting'; key = $key; value = $value }
+}
+
+function Update-Control([string]$key) {
+  $ctl = $S.ctrl[$key]
+  if (-not $ctl) { return }
+  switch ($ctl.kind) {
+    'toggle' {
+      $on = [bool]$S.config.$key
+      $ctl.box.Background = BR $(if ($on) { $C.orange } else { $C.track })
+      $ctl.knob.HorizontalAlignment = if ($on) { 'Right' } else { 'Left' }
+    }
+    'step' {
+      $v = [int]$S.config.$key
+      $ctl.num.Text = "$v $(([string][char]0x79D2))"
+      $ctl.minus.Foreground = BR $(if ($v -gt 5) { $C.text } else { $C.dimmer }); $ctl.minus.Tag = $(if ($v -gt 5) { "step:${key}:-5" } else { $null })
+      $ctl.plus.Foreground = BR $(if ($v -lt 3600) { $C.text } else { $C.dimmer }); $ctl.plus.Tag = $(if ($v -lt 3600) { "step:${key}:5" } else { $null })
+    }
+    'choice' {
+      $cur = [string]$S.config.$key
+      $sel = $ctl.options | Where-Object { $_[0] -eq $cur } | Select-Object -First 1
+      $ctl.label.Text = $(if ($sel) { [string]$sel[1] } else { $cur })
+      if ($ctl.list -and $S.dropdown -ne $key) { $null = $ctl.col.Children.Remove($ctl.list); $ctl.list = $null }
+      if (-not $ctl.list) { $ctl.chev.Text = [string][char]0x2304 }
+    }
+  }
+}
+
+# The choice's own small list of options (the macOS ChoiceRow); shown under the capsule, pushing the rows below down.
+function New-ChoiceOptions([string]$key, [object[]]$options) {
+  $cur = [string]$S.config.$key
+  $list = New-Object System.Windows.Controls.Border
+  $list.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 6
+  $list.Background = BR $C.cardHover
+  $list.BorderBrush = BR $C.stroke; $list.BorderThickness = New-Object System.Windows.Thickness -ArgumentList 1
+  $list.Margin = TH 0, 3, 0, 0
+  $list.Padding = TH 0, 3, 0, 3
+  $lc = New-Object System.Windows.Controls.StackPanel
+  foreach ($o in $options) {
+    $r = New-Object System.Windows.Controls.DockPanel
+    $r.Height = 24; $r.Tag = "pick:$key=$($o[0])"; Add-Click $r
+    $r.Background = [System.Windows.Media.Brushes]::Transparent
+    if ($o[0] -eq $cur) {
+      $chk = TXT ([string][char]0x2713) 9 $C.text $true
+      [System.Windows.Controls.DockPanel]::SetDock($chk, 'Right'); $chk.Margin = TH 8, 0, 0, 0
+      $null = $r.Children.Add($chk)
+    }
+    $t = TXT ([string]$o[1]) 11.5 $(if ($o[0] -eq $cur) { $C.text } else { $C.dim }) ([bool]($o[0] -eq $cur))
+    $t.Margin = TH 9, 0, 9, 0; $t.VerticalAlignment = 'Center'
+    $null = $r.Children.Add($t)
+    $null = $lc.Children.Add($r)
+  }
+  $list.Child = $lc
+  $list
+}
+
 # ---- window -------------------------------------------------------------------------------------
 
 $w = New-Object System.Windows.Window
@@ -139,9 +214,16 @@ $script:onClick = {
   $e = $args[1]
   try { $e.Handled = $true } catch { }
   try {
-    if ($tag -eq 'act:toggle') { $S.expanded = -not $S.expanded; $S.powerMenu = $false; Render-All }
-    elseif ($tag -eq 'act:collapse') { $S.expanded = $false; $S.powerMenu = $false; Render-All }
+    if ($tag -eq 'act:toggle') { $S.expanded = -not $S.expanded; $S.powerMenu = $false; $S.view = 'list'; $S.dropdown = $null; Render-All }
+    elseif ($tag -eq 'act:collapse') { $S.expanded = $false; $S.powerMenu = $false; $S.view = 'list'; $S.dropdown = $null; Render-All }
     elseif ($tag -eq 'act:power') { $S.powerMenu = -not $S.powerMenu; Render-Panel }
+    elseif ($tag -eq 'act:settings') { $S.view = 'settings'; $S.powerMenu = $false; $S.dropdown = $null; $S.expanded = $true; $S.ctrl = @{}; Render-Pill; Render-Panel }
+    elseif ($tag -eq 'act:back') { $S.view = 'list'; $S.dropdown = $null; Render-Panel }
+    elseif ($tag -like 'toggle:*') { $k = $tag.Substring(7); Send-Setting $k (-not [bool]$S.config.$k) }
+    elseif ($tag -like 'choice:*') { $k = $tag.Substring(7); $ctl = $S.ctrl[$k]; if ($ctl -and $ctl.list) { $S.dropdown = $null; Update-Control $k } else { $S.dropdown = $k; Open-Choice $k } }
+    elseif ($tag -like 'pick:*') { $p = $tag.Substring(5).Split('='); $S.dropdown = $null; Send-Setting $p[0] $p[1] }
+    elseif ($tag -like 'step:*') { $p = $tag.Substring(5); $i = $p.LastIndexOf(':'); $k = $p.Substring(0, $i); Send-Setting $k ([int]$S.config.$k + [int]$p.Substring($i + 1)) }
+    elseif ($tag -like 'rename:*') { if ($S.editing -ne $tag.Substring(7)) { Begin-Rename $tag.Substring(7) } }
     elseif ($tag -like 'pwr:*') { $S.powerMenu = $false; Send-Clicked 'power_off' @{ choice = $tag.Substring(4) } }
     elseif ($tag -like 'mode:*') { Send-Clicked 'set_mode' @{ mode = $tag.Substring(5) } }
     elseif ($tag -eq 'act:read') { Send-Clicked 'mark_all_read' }
@@ -162,6 +244,8 @@ $script:onClick = {
 
 function Add-Click($el) {
   $el.Cursor = [System.Windows.Input.Cursors]::Hand
+  # A TextBlock is only hit-testable on its glyphs: give the whole frame a click target.
+  if ($el -is [System.Windows.Controls.TextBlock] -and -not $el.Background) { $el.Background = [System.Windows.Media.Brushes]::Transparent }
   $el.add_MouseLeftButtonUp($script:onClick)
 }
 
@@ -175,7 +259,18 @@ function Render-Pill {
   $unread  = if ($sum) { [int]$sum.unreadDone + [int]$sum.unreadFailed } else { 0 }
   $idle = ($blocked + $working + $unread) -eq 0
 
-  if ($idle -and -not $S.config.idleVisible -and -not $S.expanded) { $w.Hide(); return }
+  if ($idle -and -not $S.config.idleVisible -and -not $S.expanded) { $S.pillKey = 'hidden'; $w.Hide(); return }
+  $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  $ageMsec = 0
+  foreach ($it in $S.items.Values) {
+    if ([string]$it.state -eq 'working' -and $it.startedAt) { $ageMsec = [Math]::Max($ageMsec, $now - [double]$it.startedAt) }
+  }
+  $ageText = Format-Age $ageMsec
+  # Rebuild only when something shown changed: the 1 s tick used to replace the pill under a hovering mouse,
+  # and WPF then dropped the next click (the element it had hit-tested was gone).
+  $key = "$blocked|$working|$unread|$idle|$([bool]$S.config.idleVisible)|$($S.expanded)|$ageText"
+  if ($key -eq $S.pillKey -and $w.IsVisible) { return }
+  $S.pillKey = $key
   if (-not $w.IsVisible) { $w.Show() }
 
   $pillBox.Visibility = if ($S.expanded) { 'Collapsed' } else { 'Visible' }
@@ -187,7 +282,8 @@ function Render-Pill {
   $pill.Background = BR $C.panel
   $pill.BorderThickness = New-Object System.Windows.Thickness -ArgumentList 1
   $pill.BorderBrush = if ($blocked -gt 0) { BR $C.orange } else { BR $C.stroke }
-  $pill.Tag = 'act:toggle'
+  # The idle pill is only a gear: it opens the settings (as on macOS when nothing is left to list).
+  $pill.Tag = if ($idle) { 'act:settings' } else { 'act:toggle' }
   Add-Click $pill
 
   $g = New-Object System.Windows.Controls.Grid
@@ -217,12 +313,7 @@ function Render-Pill {
   [System.Windows.Controls.Grid]::SetColumn($left, 0)
   $null = $g.Children.Add($left)
 
-  $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $ageMsec = 0
-  foreach ($it in $S.items.Values) {
-    if ([string]$it.state -eq 'working' -and $it.startedAt) { $ageMsec = [Math]::Max($ageMsec, $now - [double]$it.startedAt) }
-  }
-  $right = TXT (Format-Age $ageMsec) 12 $C.dim
+  $right = TXT $ageText 12 $C.dim
   $right.HorizontalAlignment = 'Right'
   [System.Windows.Controls.Grid]::SetColumn($right, 2)
   $null = $g.Children.Add($right)
@@ -436,6 +527,246 @@ function New-PowerMenu {
   $box
 }
 
+function New-Section([string]$name) {
+  $t = TXT $name 11 $C.dim $true
+  $t.Margin = TH 0, 6, 0, 8
+  $t
+}
+
+function New-RowLabel([string]$title, [string]$text) {
+  $col = New-Object System.Windows.Controls.StackPanel
+  $null = $col.Children.Add((TXT $title 12.5 $C.text $true))
+  if ($text) {
+    $d = TXT $text 11 $C.dim
+    $d.TextWrapping = 'Wrap'; $d.MaxWidth = 240; $d.Margin = TH 0, 2, 0, 0
+    $null = $col.Children.Add($d)
+  }
+  $col
+}
+
+function New-SettingRow($label, $control) {
+  $g = New-Object System.Windows.Controls.Grid
+  $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = [System.Windows.GridLength]::Auto
+  $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = [System.Windows.GridLength]::Auto
+  $null = $g.ColumnDefinitions.Add($c0); $null = $g.ColumnDefinitions.Add($c1)
+  $label.Margin = TH 0, 0, 12, 0
+  [System.Windows.Controls.Grid]::SetColumn($label, 0); $null = $g.Children.Add($label)
+  $control.VerticalAlignment = 'Top'
+  [System.Windows.Controls.Grid]::SetColumn($control, 1); $null = $g.Children.Add($control)
+  $g.Margin = TH 0, 0, 0, 10
+  $g
+}
+
+function New-Toggle([string]$key) {
+  $on = [bool]$S.config.$key
+  $box = New-Object System.Windows.Controls.Border
+  $box.Width = 40; $box.Height = 22
+  $box.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 11
+  $box.Background = BR $(if ($on) { $C.orange } else { $C.track })
+  $knob = New-Object System.Windows.Shapes.Ellipse
+  $knob.Width = 16; $knob.Height = 16; $knob.Fill = [System.Windows.Media.Brushes]::White
+  $knob.HorizontalAlignment = if ($on) { 'Right' } else { 'Left' }
+  $knob.VerticalAlignment = 'Center'; $knob.Margin = TH 3, 0, 3, 0
+  $box.Child = $knob
+  $box.Tag = "toggle:$key"; Add-Click $box
+  $box.HorizontalAlignment = 'Right'
+  $S.ctrl[$key] = @{ kind = 'toggle'; box = $box; knob = $knob }
+  $box
+}
+
+function Open-Choice([string]$key) {
+  $ctl = $S.ctrl[$key]
+  if (-not $ctl -or $ctl.list) { return }
+  $ctl.list = New-ChoiceOptions $key $ctl.options
+  $null = $ctl.col.Children.Add($ctl.list)
+  $ctl.chev.Text = [string][char]0x2303
+}
+
+# A capsule that opens its own small list of options (the macOS ChoiceRow); choices push the rows below down.
+function New-Choice([string]$key, [object[]]$options) {
+  $col = New-Object System.Windows.Controls.StackPanel
+  $cur = [string]$S.config.$key
+  $sel = $options | Where-Object { $_[0] -eq $cur } | Select-Object -First 1
+  $box = New-Object System.Windows.Controls.Border
+  $box.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 6
+  $box.Background = BR $C.card
+  $box.Padding = TH 9, 4, 9, 4
+  $box.MinWidth = 96
+  $box.Height = 24
+  $row = New-Object System.Windows.Controls.DockPanel
+  $chev = TXT ([string][char]0x2304) 9 $C.dim
+  $chev.Margin = TH 6, 1, 0, 0
+  [System.Windows.Controls.DockPanel]::SetDock($chev, 'Right')
+  $null = $row.Children.Add($chev)
+  $txt = TXT $(if ($sel) { [string]$sel[1] } else { $cur }) 11.5 $C.text
+  $txt.HorizontalAlignment = 'Center'
+  $null = $row.Children.Add($txt)
+  $box.Child = $row
+  $box.Tag = "choice:$key"; Add-Click $box
+  $null = $col.Children.Add($box)
+  $S.ctrl[$key] = @{ kind = 'choice'; col = $col; label = $txt; chev = $chev; options = $options; list = $null }
+  if ($S.dropdown -eq $key) { Open-Choice $key }
+  $col.HorizontalAlignment = 'Right'
+  $col
+}
+
+# A number in seconds, changed 5 at a time (5..3600, the worker's range).
+function New-Step([string]$key) {
+  $v = [int]$S.config.$key
+  $box = New-Object System.Windows.Controls.Border
+  $box.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 6
+  $box.Background = BR $C.card
+  $box.Height = 24
+  $row = New-Object System.Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'
+  $minus = $null; $plus = $null; $num = $null
+  foreach ($b in @(@('-', -5, ($v -gt 5)), @('+', 5, ($v -lt 3600)))) {
+    $t = TXT ([string]$b[0]) 11 $(if ($b[2]) { $C.text } else { $C.dimmer }) $true
+    $t.Width = 24; $t.TextAlignment = 'Center'; $t.VerticalAlignment = 'Center'
+    if ($b[2]) { $t.Tag = "step:${key}:$($b[1])" }
+    Add-Click $t
+    if ($b[0] -eq '-') { $minus = $t } else { $plus = $t }
+    $null = $row.Children.Add($t)
+    if ($b[0] -eq '-') {
+      $num = TXT "$v $(([string][char]0x79D2))" 11.5 $C.text
+      $num.Width = 48; $num.TextAlignment = 'Center'; $num.VerticalAlignment = 'Center'
+      $null = $row.Children.Add($num)
+    }
+  }
+  $box.Child = $row
+  $box.HorizontalAlignment = 'Right'
+  $S.ctrl[$key] = @{ kind = 'step'; num = $num; minus = $minus; plus = $plus }
+  $box
+}
+
+# Session renaming needs the keyboard: the window is non-activating, so lift that for the edit box only.
+function Set-NoActivate([bool]$on) {
+  $ex = [Island.Win32]::GetWindowLong($script:hwnd, -20)
+  $ex = if ($on) { $ex -bor 0x08000000 } else { $ex -band (-bnot 0x08000000) }
+  [void][Island.Win32]::SetWindowLong($script:hwnd, -20, $ex)
+  [void][Island.Win32]::SetWindowPos($script:hwnd, [IntPtr]::Zero, 0, 0, 0, 0, 0x0027) # NOMOVE|NOSIZE|NOZORDER|FRAMECHANGED
+}
+
+function New-RenameRow($it) {
+  # One session row; its child is swapped in place between title and edit box (no panel rebuild, so the scroll stays put).
+  $id = [string]$it.id
+  $r = New-Object System.Windows.Controls.Border
+  $r.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 6
+  $r.Height = 32; $r.Margin = TH 0, 0, 0, 4
+  $r.Padding = TH 8, 0, 8, 0
+  $r.Tag = "rename:$id"; Add-Click $r
+  $S.renameRows[$id] = $r
+  Set-RenameRow $id
+  $r
+}
+
+function Set-RenameRow([string]$id) {
+  $r = $S.renameRows[$id]
+  if (-not $r) { return }
+  $it = $S.items[$id]
+  $editing = ($S.editing -eq $id)
+  $r.Background = BR $(if ($editing) { '#303036' } else { '#222227' })
+  $g = New-Object System.Windows.Controls.DockPanel
+  if ($editing) {
+    $tb = New-Object System.Windows.Controls.TextBox
+    $tb.Text = $S.draft; $tb.FontSize = 12.5; $tb.Foreground = BR $C.text; $tb.Background = [System.Windows.Media.Brushes]::Transparent
+    $tb.BorderThickness = New-Object System.Windows.Thickness -ArgumentList 0; $tb.VerticalContentAlignment = 'Center'
+    $tb.add_KeyDown({
+      $e = $args[1]
+      if ($e.Key -eq 'Return') { $S.draft = [string]$this.Text; $e.Handled = $true; End-Rename $true }
+      elseif ($e.Key -eq 'Escape') { $e.Handled = $true; End-Rename $false }
+    })
+    $tb.add_LostFocus({ if ($S.editing -and $S.editBox -eq $this) { $S.draft = [string]$this.Text; End-Rename $false } })
+    $S.editBox = $tb
+    $null = $g.Children.Add($tb)
+  } else {
+    $mid = New-Object System.Windows.Controls.StackPanel
+    $null = $mid.Children.Add((TXT ([string]$it.title) 12.5 $C.text))
+    $meta = (@($it.agent, $it.project) | Where-Object { $_ }) -join ' · '
+    if ($meta) { $m = TXT $meta 11 $C.dim; $m.Margin = TH 0, 1, 0, 0; $null = $mid.Children.Add($m) }
+    $null = $g.Children.Add($mid)
+    $hint = TXT '点一下改名' 11 $C.dimmer
+    [System.Windows.Controls.DockPanel]::SetDock($hint, 'Right'); $hint.VerticalAlignment = 'Center'
+    $null = $g.Children.Add($hint)
+  }
+  $g.VerticalAlignment = 'Center'
+  $r.Child = $g
+}
+
+function Begin-Rename([string]$id) {
+  if ($S.editing) { End-Rename $false }
+  $S.editing = $id
+  $S.draft = [string]$S.items[$id].name
+  $S.prevFg = [Island.Win32]::GetForegroundWindow()
+  Set-NoActivate $false
+  try { [void][Island.Win32]::SetForegroundWindow($script:hwnd); [void]$w.Activate() } catch { }
+  Set-RenameRow $id
+  # Activate() only brings the window forward: the Win32 keyboard focus must follow, or WPF's Focus() only sets logical focus.
+  $w.Dispatcher.BeginInvoke([Action]{
+    try { [void][Island.Win32]::SetFocus($script:hwnd) } catch { }
+    if ($S.editBox) { $null = $S.editBox.Focus(); $S.editBox.SelectAll() }
+  })
+}
+
+function End-Rename([bool]$save) {
+  $id = $S.editing
+  if ($save -and $id) { Send-Clicked 'rename' @{ id = $id; name = $S.draft } }
+  $S.editing = $null; $S.editBox = $null
+  Set-NoActivate $true
+  if ($S.prevFg -ne [IntPtr]::Zero) { [void][Island.Win32]::SetForegroundWindow($S.prevFg) }
+  if ($id) { Set-RenameRow $id }
+}
+
+function New-RenameList {
+  $S.renameRows = @{}
+  $col = New-Object System.Windows.Controls.StackPanel
+  $null = $col.Children.Add((TXT '重命名会话' 12.5 $C.text $true))
+  $rows = @($S.items.Values | Where-Object { -not $_.kind -or $_.kind -eq 'session' })
+  if ($rows.Count -eq 0) {
+    $e = TXT '当前没有会话' 11 $C.dim; $e.Margin = TH 0, 4, 0, 0
+    $null = $col.Children.Add($e)
+  } else {
+    $box = New-Object System.Windows.Controls.ScrollViewer
+    $box.MaxHeight = 145; $box.Margin = TH 0, 4, 0, 0
+    $box.VerticalScrollBarVisibility = 'Auto'
+    $list = New-Object System.Windows.Controls.StackPanel
+    foreach ($it in $rows) { $null = $list.Children.Add((New-RenameRow $it)) }
+    $box.Content = $list
+    $null = $col.Children.Add($box)
+  }
+  $col
+}
+
+# The ⚙ panel, section by section as on macOS; only the settings that take effect on Windows are listed.
+function New-Settings {
+  $col = New-Object System.Windows.Controls.StackPanel
+  $head = New-Object System.Windows.Controls.StackPanel; $head.Orientation = 'Horizontal'; $head.Margin = TH 0, 2, 0, 6
+  $back = TXT ([string][char]0x2039) 18 $C.text $true
+  $back.Width = 24; $back.TextAlignment = 'Center'; $back.Margin = TH 0, -3, 4, 0
+  $back.Tag = 'act:back'; Add-Click $back
+  $null = $head.Children.Add($back)
+  $null = $head.Children.Add((TXT '设置' 13 $C.text $true))
+  $null = $col.Children.Add($head)
+
+  $null = $col.Children.Add((New-Section '提醒'))
+  $null = $col.Children.Add((New-SettingRow (New-RowLabel '提醒强度' '安静只提醒需要你处理的和失败的；标准；全部') (New-Choice 'preset' @(@('quiet', '安静'), @('standard', '标准'), @('all', '全部')))))
+  $null = $col.Children.Add((New-SettingRow (New-RowLabel '声音' '状态变化时播放系统提示音') (New-Toggle 'sounds')))
+  $null = $col.Children.Add((New-SettingRow (New-RowLabel '系统通知兜底' 'Island 程序不可用时改用系统通知') (New-Toggle 'systemNotifications')))
+  $null = $col.Children.Add((New-SettingRow (New-RowLabel '完成提醒的最短时长' '比这更短的任务完成时不提醒') (New-Step 'minWorkSec')))
+
+  $null = $col.Children.Add((New-Section '显示'))
+  $null = $col.Children.Add((New-SettingRow (New-RowLabel '空闲时也显示小岛' '没有任务时保留一个只带齿轮的小胶囊；关闭时完全隐藏') (New-Toggle 'idleVisible')))
+
+  $null = $col.Children.Add((New-Section '数据'))
+  $null = $col.Children.Add((New-SettingRow (New-RowLabel '显示 Orca 的待你决定' '读取 bot 的问题、插件授权、失败的自动化和编排关卡') (New-Toggle 'orcaSource')))
+  $null = $col.Children.Add((New-SettingRow (New-RowLabel '记录事件' '把每个 agent 和工作区事件写入插件存储，用于排查问题') (New-Toggle 'record')))
+  $null = $col.Children.Add((New-RenameList))
+
+  $note = TXT '总开关是右上角的 ⏻；「Island 程序」等其余设置在 Orca 设置 → 插件 → Island for Orca → 详情' 10.5 $C.dimmer
+  $note.TextWrapping = 'Wrap'; $note.Margin = TH 0, 6, 0, 12
+  $null = $col.Children.Add($note)
+  $col
+}
+
 function Render-Panel {
   $panel = New-Object System.Windows.Controls.Border
   $panel.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 16
@@ -446,7 +777,7 @@ function Render-Panel {
 
   $col = New-Object System.Windows.Controls.StackPanel
 
-  # header
+  # header: title, then the two icon buttons (⚙ settings, ⏻ power) and 收起
   $head = New-Object System.Windows.Controls.Grid
   $h0 = New-Object System.Windows.Controls.ColumnDefinition; $h0.Width = New-Object System.Windows.GridLength -ArgumentList 1, 'Star'
   $h1 = New-Object System.Windows.Controls.ColumnDefinition; $h1.Width = [System.Windows.GridLength]::Auto
@@ -455,16 +786,33 @@ function Render-Panel {
   $title = TXT 'Island for Orca' 15 $C.text $true
   [System.Windows.Controls.Grid]::SetColumn($title, 0)
   $null = $head.Children.Add($title)
+  $icons = New-Object System.Windows.Controls.StackPanel
+  $icons.Orientation = 'Horizontal'
+  $gear = TXT ([string][char]0x2699) 13 $C.dim
+  $gear.Tag = 'act:settings'; $gear.Margin = TH 8, 0, 0, 0; Add-Click $gear
+  $null = $icons.Children.Add($gear)
   $power = TXT ([string][char]0x23FB) 13 $C.dim
-  $power.Tag = 'act:power'; $power.Margin = TH 8, 0, 0, 0; Add-Click $power
-  [System.Windows.Controls.Grid]::SetColumn($power, 1)
-  $null = $head.Children.Add($power)
+  $power.Tag = 'act:power'; $power.Margin = TH 10, 0, 0, 0; Add-Click $power
+  $null = $icons.Children.Add($power)
+  [System.Windows.Controls.Grid]::SetColumn($icons, 1)
+  $null = $head.Children.Add($icons)
   $collapseL = ([string][char]0x6536) + ([string][char]0x8D77)
   $collapse = TXT $collapseL 12 $C.dim
   $collapse.Tag = 'act:collapse'; $collapse.Margin = TH 12, 0, 0, 0; Add-Click $collapse
   [System.Windows.Controls.Grid]::SetColumn($collapse, 2)
   $null = $head.Children.Add($collapse)
   $null = $col.Children.Add($head)
+
+  if ($S.view -eq 'settings') {
+    $sv = New-Object System.Windows.Controls.ScrollViewer
+    $sv.Content = New-Settings
+    $sv.MaxHeight = 460
+    $sv.VerticalScrollBarVisibility = 'Auto'
+    $null = $col.Children.Add($sv)
+    $panel.Child = $col
+    $panelBox.Child = $panel
+    return
+  }
 
   # tabs
   $tabs = New-Object System.Windows.Controls.StackPanel
@@ -532,7 +880,8 @@ function Render-Panel {
 function Render-All {
   try {
     Render-Pill
-    if ($S.expanded) { Render-Panel }
+    # The settings panel is rebuilt only on demand: a rebuild under a resting mouse makes WPF drop the next click.
+    if ($S.expanded -and $S.view -eq 'list') { Render-Panel }
   } catch { [Console]::Error.WriteLine("island render: $_") }
 }
 
@@ -544,12 +893,24 @@ $handler = {
     $msg = $line.TrimStart([char]0xFEFF).Trim() | ConvertFrom-Json  # FEFF: redirected-stdin BOM survives Trim
     switch ([string]$msg.type) {
       'hello' { $S.config = $msg.config; Send-Json @{ type = 'ready'; v = 1; impl = 'wpf' } }
-      'config' { $S.config = $msg.config; Render-All }
+      'config' {
+        $S.config = $msg.config
+        if ($S.expanded -and $S.view -eq 'settings') { foreach ($k in @($S.ctrl.Keys)) { Update-Control $k }; Render-Pill } else { Render-All }
+      }
       'summary' { $S.summary = $msg; Render-All }
-      'upsert' { $S.items[[string]$msg.item.id] = $msg.item; Render-All }
+      'upsert' { $S.items[[string]$msg.item.id] = $msg.item; Render-All; if ($S.view -eq 'settings' -and $S.editing -ne [string]$msg.item.id) { Set-RenameRow ([string]$msg.item.id) } }
       'remove' { $S.items.Remove([string]$msg.id); Render-All }
-      'groups' { $S.groups = @($msg.groups); $S.mode = [string]$msg.mode; if ($S.expanded) { Render-Panel } }
-      'history' { $S.history = @($msg.rows); if ($S.expanded) { Render-Panel } }
+      'groups' { $S.groups = @($msg.groups); $S.mode = [string]$msg.mode; if ($S.expanded -and $S.view -eq 'list') { Render-Panel } }
+      'history' { $S.history = @($msg.rows); if ($S.expanded -and $S.view -eq 'list') { Render-Panel } }
+      # The worker already muted/rate-limited `sound`; the macOS names map to the closest Windows system sound.
+      'peek' {
+        if ($msg.sound) {
+          try {
+            $n = switch ([string]$msg.sound) { 'Basso' { [System.Media.SystemSounds]::Hand } 'Glass' { [System.Media.SystemSounds]::Asterisk } default { [System.Media.SystemSounds]::Exclamation } }
+            $n.Play()
+          } catch { [Console]::Error.WriteLine("island sound: $_") }
+        }
+      }
       'ping' { Send-Json @{ type = 'pong'; seq = $msg.seq } }
       'reset' { $S.items.Clear(); $S.groups = @(); $S.history = @(); $S.summary = $null; Render-All }
       default { }
@@ -585,9 +946,8 @@ $w.add_Closed({ $w.Dispatcher.InvokeShutdown() })
 $w.Show()
 # Non-activating, like the macOS panel: a click on the island must not take keyboard focus from the terminal.
 # WS_EX_NOACTIVATE (instead of a WM_MOUSEACTIVATE hook: PowerShell passes the hook's ref bool by value, so it cannot mark it handled).
-Add-Type -Namespace Island -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);'
 $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($w)).Handle
-[void][Island.Win32]::SetWindowLong($hwnd, -20, [Island.Win32]::GetWindowLong($hwnd, -20) -bor 0x08000000)
+Set-NoActivate $true
 Render-All
 
 $psh = [powershell]::Create()
