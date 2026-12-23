@@ -44,6 +44,8 @@ $S = @{
   pillKey   = ''        # what the pill currently shows; re-render only when it changes
   ctrl      = @{}       # settings key -> its live control (updated in place)
   renameRows = @{}      # session id -> its row in the settings panel's rename list
+  toast     = ''        # the worker's last toast text; replaces the footer while it shows
+  toastUndo = $false
 }
 
 function BR([string]$hex) { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($hex)) }
@@ -233,6 +235,7 @@ $script:onClick = {
     elseif ($tag -like 'pwr:*') { $S.powerMenu = $false; Send-Clicked 'power_off' @{ choice = $tag.Substring(4) } }
     elseif ($tag -like 'mode:*') { Send-Clicked 'set_mode' @{ mode = $tag.Substring(5) } }
     elseif ($tag -eq 'act:read') { Send-Clicked 'mark_all_read' }
+    elseif ($tag -eq 'act:undo') { $S.toast = ''; Render-Panel; Send-Clicked 'undo' }
     elseif ($tag -eq 'act:clear') { Send-Clicked 'clear_finished' }
     elseif ($tag -eq 'act:snooze') { Send-Clicked 'snooze' @{ minutes = 30 } }
     elseif ($tag -eq 'act:orca') {
@@ -846,25 +849,41 @@ function Render-Panel {
   $sv.VerticalScrollBarVisibility = 'Auto'
   $null = $col.Children.Add($sv)
 
-  # footer
+  # footer; while a toast shows it takes the footer's place (as on macOS), with 撤销 when the worker offers it
   $foot = New-Object System.Windows.Controls.StackPanel
   $foot.Orientation = 'Horizontal'
   $foot.Margin = TH 0, 8, 0, 0
-  $finished = if ($S.summary) { [int]$S.summary.finished } else { 0 }
-  $readL = ([string][char]0x5168) + ([string][char]0x90E8) + ([string][char]0x5DF2) + ([string][char]0x8BFB)
-  $clearL = ([string][char]0x6E05) + ([string][char]0x7A7A) + ([string][char]0x5B8C) + ([string][char]0x6210) + " ($finished)"
-  $snoozeL = ([string][char]0x6682) + ([string][char]0x505C) + ' 30 ' + ([string][char]0x5206) + ([string][char]0x949F)
-  $orcaL = ([string][char]0x6253) + ([string][char]0x5F00) + ' Orca'
-  foreach ($f in @(@('act:read', $readL), @('act:clear', $clearL), @('act:snooze', $snoozeL), @('act:orca', $orcaL))) {
-    $fb = New-Object System.Windows.Controls.Border
-    $fb.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 8
-    $fb.Padding = TH 8, 4, 8, 4
-    $fb.Tag = $f[0]
-    Add-Click $fb
-    $fb.add_MouseEnter({ $this.Background = BR $C.cardHover })
-    $fb.add_MouseLeave({ $this.Background = [System.Windows.Media.Brushes]::Transparent })
-    $fb.Child = TXT $f[1] 12 $C.dim
-    $null = $foot.Children.Add($fb)
+  $foot.MinHeight = 28
+  if ($S.toast) {
+    $null = $foot.Children.Add((TXT $S.toast 11 $C.text))
+    if ($S.toastUndo) {
+      $undo = New-Object System.Windows.Controls.Border
+      $undo.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 6
+      $undo.Padding = TH 10, 0, 10, 0; $undo.Height = 24; $undo.Margin = TH 12, 0, 0, 0
+      $undo.Background = BR '#26262B'
+      $undo.Tag = 'act:undo'; Add-Click $undo
+      $undo.Child = TXT '撤销' 11 $C.orange $true
+      $null = $foot.Children.Add($undo)
+    }
+  } else {
+    $finished = if ($S.summary) { [int]$S.summary.finished } else { 0 }
+    $readL = ([string][char]0x5168) + ([string][char]0x90E8) + ([string][char]0x5DF2) + ([string][char]0x8BFB)
+    $clearL = ([string][char]0x6E05) + ([string][char]0x7A7A) + ([string][char]0x5B8C) + ([string][char]0x6210) + " ($finished)"
+    $snoozeL = ([string][char]0x6682) + ([string][char]0x505C) + ' 30 ' + ([string][char]0x5206) + ([string][char]0x949F)
+    $orcaL = ([string][char]0x6253) + ([string][char]0x5F00) + ' Orca'
+    foreach ($f in @(@('act:read', $readL), @('act:clear', $clearL), @('act:snooze', $snoozeL), @('act:orca', $orcaL))) {
+      # 清除完成 is offered only when there is something to clear (macOS dims it otherwise)
+      $off = ($f[0] -eq 'act:clear' -and $finished -eq 0)
+      $fb = New-Object System.Windows.Controls.Border
+      $fb.CornerRadius = New-Object System.Windows.CornerRadius -ArgumentList 8
+      $fb.Padding = TH 8, 4, 8, 4
+      $fb.Tag = $f[0]
+      if (-not $off) { Add-Click $fb }
+      $fb.add_MouseEnter({ $this.Background = BR $C.cardHover })
+      $fb.add_MouseLeave({ $this.Background = [System.Windows.Media.Brushes]::Transparent })
+      $fb.Child = TXT $f[1] 12 $(if ($off) { $C.dimmer } else { $C.dim })
+      $null = $foot.Children.Add($fb)
+    }
   }
   $null = $col.Children.Add($foot)
 
@@ -918,6 +937,16 @@ $handler = {
         }
       }
       'ping' { Send-Json @{ type = 'pong'; seq = $msg.seq } }
+      # A toast takes the footer's place for a few seconds (3 s with 撤销, as on macOS), then the footer returns.
+      'toast' {
+        $S.toast = [string]$msg.text; $S.toastUndo = [bool]$msg.undo
+        if ($script:toastTimer) { $script:toastTimer.Stop() }
+        $script:toastTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:toastTimer.Interval = [System.TimeSpan]::FromSeconds($(if ($S.toastUndo) { 3 } else { 2 }))
+        $script:toastTimer.add_Tick({ $script:toastTimer.Stop(); $S.toast = ''; if ($S.expanded -and $S.view -eq 'list') { Render-Panel } })
+        $script:toastTimer.Start()
+        if ($S.expanded -and $S.view -eq 'list') { Render-Panel }
+      }
       'reset' { $S.items.Clear(); $S.groups = @(); $S.history = @(); $S.summary = $null; $S.editing = $null; $S.editBox = $null; Render-All; if ($S.expanded -and $S.view -eq 'settings') { Render-Panel } }
       default { }
     }
